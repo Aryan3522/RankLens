@@ -1,7 +1,7 @@
-import { useListKeywords, useListProjects, useCreateKeyword, useDeleteKeyword, getListKeywordsQueryKey } from "@/api";
+import { Fragment, useState } from "react";
+import { useListKeywords, useListProjects, useCreateKeyword, useDeleteKeyword, getListKeywordsQueryKey, useCheckKeyword, useGetKeywordHistory } from "@/api";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { TrendingUp, TrendingDown, Minus, Plus, Trash2, Key } from "lucide-react";
+import { TrendingUp, TrendingDown, Minus, Plus, Trash2, Key, RefreshCw, History } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -48,14 +48,38 @@ export default function Keywords() {
   const { data: projects } = useListProjects();
   const createKeyword = useCreateKeyword();
   const deleteKeyword = useDeleteKeyword();
+  const checkKeyword = useCheckKeyword();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
+  const [expandedKeywordId, setExpandedKeywordId] = useState<string | null>(null);
+  const [checkingId, setCheckingId] = useState<string | null>(null);
   const [kwInput, setKwInput] = useState("");
   const [projectId, setProjectId] = useState("");
   const [volume, setVolume] = useState("");
   const [difficulty, setDifficulty] = useState("");
   const [filterProject, setFilterProject] = useState("all");
+  const { data: selectedHistory } = useGetKeywordHistory(expandedKeywordId || "", {
+    query: { enabled: !!expandedKeywordId },
+  });
+
+  const handleCheck = (kwId: string) => {
+    setCheckingId(kwId);
+    checkKeyword.mutate(
+      { id: kwId },
+      {
+        onSuccess: () => {
+          toast({ title: "Keyword rank & prominence checked" });
+          setExpandedKeywordId(kwId);
+          setCheckingId(null);
+        },
+        onError: (err) => {
+          toast({ title: err.message || "Check failed", variant: "destructive" });
+          setCheckingId(null);
+        },
+      },
+    );
+  };
 
   const handleAdd = () => {
     if (!kwInput.trim() || !projectId) return;
@@ -192,30 +216,74 @@ export default function Keywords() {
                 {filtered.map((kw) => {
                   const series = rankSeries(kw);
                   const improving = series.length === 2 && series[1] < series[0];
+                  const isExpanded = expandedKeywordId === kw.id;
                   return (
-                    <tr key={kw.id} className="border-b border-white/5 last:border-0 hover:bg-white/[0.02] group" data-testid={`row-keyword-${kw.id}`}>
-                      <td className="px-5 py-3.5 font-medium text-foreground">{kw.keyword}</td>
-                      <td className="px-5 py-3.5 text-right font-mono font-semibold text-foreground">
-                        {kw.currentRank ?? <span className="text-muted-foreground">—</span>}
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <div className="flex items-center justify-center gap-2">
-                          <Sparkline values={series} invert color={improving ? "#29D398" : kw.trend === "down" ? "#FF5E7A" : "#4F8CFF"} width={72} />
-                          <TrendBadge trend={kw.trend} />
-                        </div>
-                      </td>
-                      <td className="px-5 py-3.5 text-right text-muted-foreground">{kw.searchVolume?.toLocaleString() ?? "—"}</td>
-                      <td className="px-5 py-3.5"><DifficultyBar difficulty={kw.difficulty} /></td>
-                      <td className="px-5 py-3.5">
-                        <button
-                          onClick={() => handleDelete(kw.id)}
-                          className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all"
-                          data-testid={`button-delete-keyword-${kw.id}`}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </td>
-                    </tr>
+                    <Fragment key={kw.id}>
+                      <tr className="border-b border-white/5 last:border-0 hover:bg-white/[0.02] group" data-testid={`row-keyword-${kw.id}`}>
+                        <td className="px-5 py-3.5 font-medium text-foreground">{kw.keyword}</td>
+                        <td className="px-5 py-3.5 text-right font-mono font-semibold text-foreground">
+                          {kw.currentRank ?? <span className="text-muted-foreground">—</span>}
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <div className="flex items-center justify-center gap-2">
+                            <Sparkline values={series} invert color={improving ? "#29D398" : kw.trend === "down" ? "#FF5E7A" : "#4F8CFF"} width={72} />
+                            <TrendBadge trend={kw.trend} />
+                          </div>
+                        </td>
+                        <td className="px-5 py-3.5 text-right text-muted-foreground">{kw.searchVolume?.toLocaleString() ?? "—"}</td>
+                        <td className="px-5 py-3.5"><DifficultyBar difficulty={kw.difficulty} /></td>
+                        <td className="px-5 py-3.5">
+                          <div className="flex items-center justify-end gap-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleCheck(kw.id)}
+                              disabled={checkingId === kw.id}
+                              className="h-7 px-2 text-xs gap-1"
+                              title="Run on-page keyword visibility check"
+                            >
+                              <RefreshCw className={`w-3 h-3 ${checkingId === kw.id ? "animate-spin" : ""}`} />
+                              Check
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => setExpandedKeywordId(isExpanded ? null : kw.id)}
+                              className="h-7 px-2 text-xs gap-1 text-muted-foreground"
+                              title="View rank history"
+                            >
+                              <History className="w-3 h-3" />
+                            </Button>
+                            <button
+                              onClick={() => handleDelete(kw.id)}
+                              className="opacity-60 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all"
+                              data-testid={`button-delete-keyword-${kw.id}`}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                      {isExpanded && (
+                        <tr className="bg-black/20 border-b border-white/5">
+                          <td colSpan={6} className="px-5 py-3 text-xs text-muted-foreground">
+                            {Array.isArray(selectedHistory) && selectedHistory.length > 0 ? (
+                              <div className="space-y-1">
+                                <p className="font-semibold text-foreground mb-1">Rank &amp; Visibility History</p>
+                                {selectedHistory.slice(-5).reverse().map((h: any) => (
+                                  <div key={h.id} className="flex items-center justify-between gap-4 font-mono">
+                                    <span>{new Date(h.recordedAt).toLocaleString()}</span>
+                                    <span>Rank/Est: <strong className="text-cyan-400">{h.rank ?? "—"}</strong>{h.notes ? ` · ${h.notes}` : ""}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <span>No checkpoints yet — click Check to evaluate this keyword against your project domain.</span>
+                            )}
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
                   );
                 })}
               </tbody>

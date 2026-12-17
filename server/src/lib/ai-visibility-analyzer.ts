@@ -33,6 +33,15 @@ export interface AiEngineReadiness {
   note: string;
 }
 
+export interface CrawlProbeResult {
+  robotsTxtFound: boolean;
+  robotsBlocksAll: boolean;
+  blockedAiBots: string[];
+  sitemapFound: boolean;
+  sitemapUrlCount: number;
+  sitemapUrl: string | null;
+}
+
 export interface AiVisibilityResult {
   aiVisibilityScore: number;
   /** Flattened insight arrays — kept for backward compatibility. */
@@ -95,13 +104,14 @@ export function analyzeAiVisibility(
   url: string,
   lighthousePerformance: number,
   lighthouseMobile: number,
+  crawlProbe?: CrawlProbeResult,
 ): AiVisibilityResult {
   // Order MUST match CATEGORY_META.
   const results: CategoryResult[] = [
     analyzeStructuredData($),
     analyzeSemanticHtml($),
     analyzeAiReadability($),
-    analyzeCrawlability($, url),
+    analyzeCrawlability($, url, crawlProbe),
     analyzeMetadataQuality($),
     analyzeFaqContent($),
     analyzeInternalLinking($),
@@ -316,7 +326,11 @@ function analyzeAiReadability($: CheerioAPI): CategoryResult {
 // 4. CRAWLABILITY (10 pts)
 // ======================================================
 
-function analyzeCrawlability($: CheerioAPI, _url: string): CategoryResult {
+function analyzeCrawlability(
+  $: CheerioAPI,
+  _url: string,
+  crawlProbe?: CrawlProbeResult,
+): CategoryResult {
   const r = empty(10);
 
   const canonical = $('link[rel="canonical"]').attr("href");
@@ -328,26 +342,66 @@ function analyzeCrawlability($: CheerioAPI, _url: string): CategoryResult {
     r.recommendations.push("Add a <link rel=\"canonical\"> tag to prevent duplicate content issues with AI crawlers");
   }
 
-  const robotsMeta = $('meta[name="robots"]').attr("content") || "";
-  if (robotsMeta.includes("noindex")) {
-    r.weaknesses.push("Page has noindex directive — AI crawlers will skip this page");
-    r.recommendations.push("Remove noindex if you want this page discoverable by AI search engines");
+  const robotsMeta = ($('meta[name="robots"]').attr("content") || "").toLowerCase();
+  if (robotsMeta.includes("noindex") || crawlProbe?.robotsBlocksAll) {
+    r.weaknesses.push(
+      robotsMeta.includes("noindex")
+        ? "Page has noindex directive — AI crawlers will skip this page"
+        : "robots.txt blocks all crawlers (Disallow: /)",
+    );
+    r.recommendations.push(
+      robotsMeta.includes("noindex")
+        ? "Remove noindex if you want this page discoverable by AI search engines"
+        : "Allow indexing in robots.txt instead of Disallow: / for User-agent: *",
+    );
+  } else if (crawlProbe && crawlProbe.blockedAiBots.length > 0) {
+    r.points += 1;
+    r.weaknesses.push(`robots.txt blocks AI crawlers: ${crawlProbe.blockedAiBots.join(", ")}`);
+    r.recommendations.push(
+      `Unblock ${crawlProbe.blockedAiBots.join(", ")} in robots.txt so AI engines can index and cite your content`,
+    );
   } else {
     r.points += 3;
-    r.strengths.push("Page is indexable by AI crawlers");
+    r.strengths.push("Page is indexable by search and AI crawlers");
   }
 
   const sitemapLink = $('a[href*="sitemap"]').length > 0 || $('link[rel="sitemap"]').length > 0;
-  if (sitemapLink) {
-    r.points += 2;
-    r.strengths.push("Sitemap reference detected");
-  } else {
-    r.recommendations.push("Ensure a sitemap.xml is accessible and linked for AI crawler discovery");
-  }
+  if (crawlProbe) {
+    if (crawlProbe.sitemapFound) {
+      r.points += 2;
+      r.strengths.push(
+        crawlProbe.sitemapUrlCount > 0
+          ? `Live XML sitemap verified (${crawlProbe.sitemapUrlCount} URLs indexed)`
+          : "Live XML sitemap verified",
+      );
+    } else if (sitemapLink) {
+      r.points += 1;
+      r.weaknesses.push("Sitemap link declared in HTML, but sitemap.xml could not be fetched");
+      r.recommendations.push("Ensure /sitemap.xml returns HTTP 200 with valid XML <urlset> entries");
+    } else {
+      r.weaknesses.push("No accessible /sitemap.xml found");
+      r.recommendations.push("Publish a valid /sitemap.xml and declare it in robots.txt for AI crawler discovery");
+    }
 
-  const robotsLink = $('a[href*="robots.txt"]').length > 0;
-  if (robotsLink) { r.points += 2; }
-  else { r.points += 1; } // Most sites have robots.txt even without linking it
+    if (crawlProbe.robotsTxtFound) {
+      r.points += 2;
+      r.strengths.push("Live /robots.txt verified");
+    } else {
+      r.points += 1;
+      r.recommendations.push("Publish /robots.txt with explicit rules and a Sitemap: directive");
+    }
+  } else {
+    if (sitemapLink) {
+      r.points += 2;
+      r.strengths.push("Sitemap reference detected");
+    } else {
+      r.recommendations.push("Ensure a sitemap.xml is accessible and linked for AI crawler discovery");
+    }
+
+    const robotsLink = $('a[href*="robots.txt"]').length > 0;
+    if (robotsLink) { r.points += 2; }
+    else { r.points += 1; }
+  }
 
   return r;
 }

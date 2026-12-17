@@ -1,6 +1,23 @@
 import { customFetch } from "./custom-fetch";
 
 const TOKEN_KEY = "ranklens_token";
+export const OWNER_EMAIL = "aryanhooda3522@gmail.com";
+
+export function isOwnerAccount(email?: string | null): boolean {
+  return typeof email === "string" && email.trim().toLowerCase() === OWNER_EMAIL;
+}
+
+export function hasUnlimitedPlanAccess(
+  user?: { email?: string | null; plan?: string | null; role?: string | null } | null,
+): boolean {
+  if (!user) return false;
+  return (
+    isOwnerAccount(user.email) ||
+    user.plan === "pro" ||
+    user.plan === "enterprise" ||
+    user.role === "admin"
+  );
+}
 
 export interface User {
   id: string;
@@ -39,7 +56,7 @@ export function isAdmin(): boolean {
     const token = getStoredToken();
     if (!token) return false;
     const payload = JSON.parse(atob(token.split(".")[1]));
-    return payload.role === "admin";
+    return payload.role === "admin" || isOwnerAccount(payload.email);
   } catch {
     return false;
   }
@@ -49,7 +66,11 @@ export function getCurrentUserFromToken(): { sub: string; email: string; role: s
   try {
     const token = getStoredToken();
     if (!token) return null;
-    return JSON.parse(atob(token.split(".")[1]));
+    const payload = JSON.parse(atob(token.split(".")[1]));
+    if (isOwnerAccount(payload?.email)) {
+      return { ...payload, role: "admin", plan: "enterprise" };
+    }
+    return payload;
   } catch {
     return null;
   }
@@ -89,4 +110,19 @@ export async function changePassword(currentPassword: string, newPassword: strin
 
 export async function getMe(): Promise<User> {
   return customFetch<User>("/api/auth/me");
+}
+
+export async function refreshSession(): Promise<AuthResponse | null> {
+  if (!getStoredToken()) return null;
+  try {
+    const res = await customFetch<AuthResponse>("/api/auth/refresh", {
+      method: "POST",
+    });
+    if (res?.token) {
+      storeToken(res.token);
+    }
+    return res;
+  } catch {
+    return null;
+  }
 }

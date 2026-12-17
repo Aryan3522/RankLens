@@ -49,11 +49,48 @@ export interface LlmEnhancement {
   recommendations: { title: string; detail: string; priority: "high" | "medium" | "low" }[];
 }
 
+export interface CrawlHealth {
+  robotsTxtFound: boolean;
+  robotsBlocksAll: boolean;
+  blockedAiBots: string[];
+  sitemapFound: boolean;
+  sitemapUrlCount: number;
+  sitemapUrl: string | null;
+}
+
+export interface SampledPageSummary {
+  url: string;
+  status: number;
+  title: string | null;
+  h1Count: number;
+  wordCount: number;
+}
+
+export interface AnalysisComparison {
+  previousSeoScore: number | null;
+  previousAiScore: number | null;
+  previousIssueCount: number;
+  previousCompletedAt: string | null;
+  resolvedIssues: string[];
+  newIssues: string[];
+}
+
+export interface AiAssets {
+  llmsTxt: string;
+  organizationJsonLd: string;
+  faqJsonLd: string;
+  headMetaSnippet: string;
+  detectedSchemaTypes: string[];
+  sameAsLinks: string[];
+}
+
 export interface Project {
   id: string; // Changed from number to UUID string for local generation
   name: string;
   domain: string;
   description?: string | null;
+  cloudId?: number | null;
+  syncedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -61,6 +98,8 @@ export interface Project {
 export interface Analysis {
   id: string; // Changed to UUID
   projectId?: string | null;
+  cloudId?: number | null;
+  syncedAt?: string | null;
   url: string;
   type: AnalysisType;
   status: AnalysisStatus;
@@ -96,7 +135,15 @@ export interface Analysis {
   actionPlan?: ActionItem[] | null;
   summary?: AnalysisSummary | null;
   llmSummary?: LlmEnhancement | null;
+  crawlHealth?: CrawlHealth | null;
+  sampledPages?: SampledPageSummary[] | null;
+  aiAssets?: AiAssets | null;
+  comparison?: AnalysisComparison | null;
   message?: string | null;
+  liveStage?: string | null;
+  liveProgress?: number | null;
+  liveMessage?: string | null;
+  shareToken?: string | null;
   /** Seconds to wait before retrying — set when the server returns 429. */
   retryAfter?: number | null;
   createdAt: string;
@@ -106,6 +153,8 @@ export interface Analysis {
 export interface Keyword {
   id: string; // Changed to UUID
   projectId: string;
+  cloudId?: number | null;
+  syncedAt?: string | null;
   keyword: string;
   currentRank?: number | null;
   previousRank?: number | null;
@@ -120,6 +169,7 @@ export interface KeywordRankHistory {
   id: string;
   keywordId: string;
   rank?: number | null;
+  notes?: string | null;
   recordedAt: string;
 }
 
@@ -224,6 +274,10 @@ export const storage = {
     getAll: () => getAll<Project>(projectsStore),
     get: (id: string) => getById<Project>(projectsStore, id),
     create: (data: Omit<Project, "id" | "createdAt" | "updatedAt">) => create<Project>(projectsStore, data),
+    put: async (item: Project) => {
+      await projectsStore.setItem(item.id, item);
+      return item;
+    },
     update: (id: string, data: Partial<Project>) => update<Project>(projectsStore, id, data),
     delete: async (id: string) => {
       await remove(projectsStore, id);
@@ -251,6 +305,10 @@ export const storage = {
        if (data.status === 'completed') { newItem.completedAt = now; }
        return analysesStore.setItem(newItem.id, newItem).then(() => newItem);
     },
+    put: async (item: Analysis) => {
+      await analysesStore.setItem(item.id, item);
+      return item;
+    },
     update: (id: string, data: Partial<Analysis>) => update<Analysis>(analysesStore, id, data),
     delete: async (id: string) => {
       await remove(analysesStore, id);
@@ -273,6 +331,10 @@ export const storage = {
      },
      get: (id: string) => getById<Keyword>(keywordsStore, id),
      create: (data: Omit<Keyword, "id" | "createdAt" | "updatedAt">) => create<Keyword>(keywordsStore, data),
+     put: async (item: Keyword) => {
+       await keywordsStore.setItem(item.id, item);
+       return item;
+     },
      update: (id: string, data: Partial<Keyword>) => update<Keyword>(keywordsStore, id, data),
      delete: async (id: string) => {
        await remove(keywordsStore, id);
@@ -281,6 +343,35 @@ export const storage = {
           if(h.keywordId === id) await remove(keywordHistoryStore, h.id);
        }
      }
+  },
+  keywordHistory: {
+    getByKeywordId: async (keywordId: string) => {
+      const all = await getAll<KeywordRankHistory>(keywordHistoryStore);
+      return all
+        .filter((h) => h.keywordId === keywordId)
+        .sort((a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime());
+    },
+    create: async (data: Omit<KeywordRankHistory, "id">) => {
+      const item = { ...data, id: uuidv4() } as KeywordRankHistory;
+      await keywordHistoryStore.setItem(item.id, item);
+      return item;
+    },
+    replaceForKeyword: async (keywordId: string, rows: Array<{ rank?: number | null; notes?: string | null; recordedAt: string }>) => {
+      const existing = await getAll<KeywordRankHistory>(keywordHistoryStore);
+      for (const h of existing) {
+        if (h.keywordId === keywordId) await remove(keywordHistoryStore, h.id);
+      }
+      for (const row of rows) {
+        const item: KeywordRankHistory = {
+          id: uuidv4(),
+          keywordId,
+          rank: row.rank ?? null,
+          notes: row.notes ?? null,
+          recordedAt: row.recordedAt,
+        };
+        await keywordHistoryStore.setItem(item.id, item);
+      }
+    },
   },
   seoIssues: {
     getByAnalysisId: async (analysisId: string) => {
@@ -292,6 +383,12 @@ export const storage = {
        const newItem = { ...data, id: uuidv4(), createdAt: now } as SeoIssue;
        await seoIssuesStore.setItem(newItem.id, newItem);
        return newItem;
+    },
+    deleteByAnalysisId: async (analysisId: string) => {
+       const all = await getAll<SeoIssue>(seoIssuesStore);
+       for (const i of all) {
+         if (i.analysisId === analysisId) await remove(seoIssuesStore, i.id);
+       }
     }
   },
   recommendations: {
@@ -304,6 +401,14 @@ export const storage = {
        const newItem = { ...data, id: uuidv4(), createdAt: now } as Recommendation;
        await recommendationsStore.setItem(newItem.id, newItem);
        return newItem;
+    },
+    update: (id: string, data: Partial<Recommendation>) =>
+      update<Recommendation>(recommendationsStore, id, data),
+    deleteByAnalysisId: async (analysisId: string) => {
+       const all = await getAll<Recommendation>(recommendationsStore);
+       for (const r of all) {
+         if (r.analysisId === analysisId) await remove(recommendationsStore, r.id);
+       }
     }
   }
 };

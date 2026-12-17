@@ -1,11 +1,12 @@
 import { useState, useEffect } from "react";
-import { Globe, Send, Plus, Trash2, CheckCircle, XCircle, Loader2, ExternalLink, Crown } from "lucide-react";
+import { Globe, Send, Plus, Trash2, CheckCircle, XCircle, Loader2, Crown, Copy, Download, FileCode } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
-import { isAuthenticated, getCurrentUserFromToken } from "@/api/auth";
+import { isAuthenticated, getCurrentUserFromToken, hasUnlimitedPlanAccess } from "@/api/auth";
+import { customFetch } from "@/api/custom-fetch";
 import { useLocation } from "wouter";
 import { GscConnectModal, isGscConnected, getGscCredentials } from "@/components/gsc-connect-modal";
 
@@ -60,15 +61,36 @@ const PLATFORM_META: Record<string, { label: string; color: string }> = {
 
 export default function Indexing() {
   const user = getCurrentUserFromToken();
-  const plan = user?.plan || "free";
+  const hasIndexingAccess = hasUnlimitedPlanAccess(user);
   const [, navigate] = useLocation();
 
+  const [sites, setSites] = useState<Site[]>([]);
+  const [submissions, setSubmissions] = useState<Submission[]>([]);
+  const [stats, setStats] = useState<DetailedStats | null>(null);
+  const [submitUrl, setSubmitUrl] = useState("");
+  const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>(["bing"]);
+  const [newDomain, setNewDomain] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [filter, setFilter] = useState<"all" | "indexed" | "failed">("all");
+  const [gscModalOpen, setGscModalOpen] = useState(false);
+  const [sitemapUrlInput, setSitemapUrlInput] = useState("");
+  const [generatingSitemap, setGeneratingSitemap] = useState(false);
+  const [generatedSitemap, setGeneratedSitemap] = useState<{ xml: string; count: number } | null>(null);
+
   useEffect(() => {
-    if (!isAuthenticated()) { navigate("/login"); return; }
-  }, []);
+    if (!isAuthenticated()) {
+      navigate("/login");
+      return;
+    }
+    if (hasIndexingAccess) {
+      fetchData();
+    }
+  }, [hasIndexingAccess]);
 
   // Free users see an upgrade prompt instead of the indexing UI
-  if (plan !== "pro" && plan !== "enterprise" && user?.role !== "admin") {
+  if (!hasIndexingAccess) {
     return (
       <div className="mx-auto w-full max-w-[900px] space-y-6 px-4 py-10 md:py-16 text-center">
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-cyan-500/10">
@@ -86,42 +108,17 @@ export default function Indexing() {
     );
   }
 
-  const [sites, setSites] = useState<Site[]>([]);
-  const [submissions, setSubmissions] = useState<Submission[]>([]);
-  const [stats, setStats] = useState<DetailedStats | null>(null);
-  const [submitUrl, setSubmitUrl] = useState("");
-  const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>(["bing"]);
-  const [newDomain, setNewDomain] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const [filter, setFilter] = useState<"all" | "indexed" | "failed">("all");
-  const [gscModalOpen, setGscModalOpen] = useState(false);
-
-  useEffect(() => {
-    fetchData();
-  }, []);
-
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [sitesRes, subsRes, statsRes] = await Promise.all([
-        fetch("/api/sites", { headers: { Authorization: `Bearer ${localStorage.getItem("ranklens_token")}` } }),
-        fetch("/api/submissions?limit=100", { headers: { Authorization: `Bearer ${localStorage.getItem("ranklens_token")}` } }),
-        fetch("/api/submissions/stats", { headers: { Authorization: `Bearer ${localStorage.getItem("ranklens_token")}` } }),
+      const [sitesData, subsData, statsData] = await Promise.all([
+        customFetch<Site[]>("/api/sites").catch(() => []),
+        customFetch<{ submissions?: Submission[] }>("/api/submissions?limit=100").catch(() => ({ submissions: [] })),
+        customFetch<DetailedStats>("/api/submissions/stats").catch(() => null),
       ]);
-      if (sitesRes.ok) {
-        const data = await sitesRes.json();
-        setSites(Array.isArray(data) ? data : []);
-      }
-      if (subsRes.ok) {
-        const data = await subsRes.json();
-        setSubmissions(data.submissions || data || []);
-      }
-      if (statsRes.ok) {
-        setStats(await statsRes.json());
-      }
-    } catch {
+      setSites(Array.isArray(sitesData) ? sitesData : []);
+      setSubmissions(Array.isArray((subsData as any)?.submissions) ? (subsData as any).submissions : Array.isArray(subsData) ? (subsData as any) : []);
+      if (statsData) setStats(statsData);
     } finally {
       setLoading(false);
     }
@@ -131,19 +128,14 @@ export default function Indexing() {
     if (!newDomain) return;
     setAdding(true);
     try {
-      const res = await fetch("/api/sites", {
+      const site = await customFetch<Site>("/api/sites", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${localStorage.getItem("ranklens_token")}`,
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ domain: newDomain }),
       });
-      if (!res.ok) throw new Error((await res.json()).error);
-      const site = await res.json();
       setSites([site, ...sites]);
       setNewDomain("");
-      toast.success("Site added! Verify ownership to start submitting.");
+      toast.success("Site added! Copy the verification meta tag and click Verify.");
     } catch (err: any) {
       toast.error(err.message || "Failed to add site");
     } finally {
@@ -153,10 +145,7 @@ export default function Indexing() {
 
   const handleDeleteSite = async (id: string) => {
     try {
-      await fetch(`/api/sites/${id}`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${localStorage.getItem("ranklens_token")}` },
-      });
+      await customFetch(`/api/sites/${id}`, { method: "DELETE" });
       setSites(sites.filter(s => s.id !== id));
       toast.success("Site removed");
     } catch {
@@ -166,26 +155,24 @@ export default function Indexing() {
 
   const handleVerify = async (id: string) => {
     try {
-      const res = await fetch(`/api/sites/${id}/verify`, {
+      const data = await customFetch<{ verified?: boolean; error?: string }>(`/api/sites/${id}/verify`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${localStorage.getItem("ranklens_token")}` },
       });
-      const data = await res.json();
       if (data.verified) {
         setSites(sites.map(s => s.id === id ? { ...s, verified: true } : s));
         toast.success("Site verified successfully!");
       } else {
         toast.error(data.error || "Verification failed. Make sure the meta tag is in your <head>.");
       }
-    } catch {
-      toast.error("Verification check failed");
+    } catch (err: any) {
+      toast.error(err.message || "Verification check failed");
     }
   };
 
   const handleSubmit = async (retries = 1) => {
     if (!submitUrl) return;
 
-    const platform = selectedPlatforms.includes("all") ? "all" : selectedPlatforms[0];
+    const platform = selectedPlatforms.includes("all") ? "all" : (selectedPlatforms[0] || "bing");
 
     if (platform === "google" && !isGscConnected()) {
       setGscModalOpen(true);
@@ -196,33 +183,29 @@ export default function Indexing() {
     try {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 25_000);
-      let res: Response;
+      let result: any;
       const body: any = {
         url: submitUrl.trim(),
         platform,
       };
-      if (platform === "google") {
+      if (platform === "google" || platform === "all") {
         const raw = getGscCredentials();
         if (raw) {
           try { body.googleCreds = JSON.parse(raw); } catch { /* ignore */ }
         }
       }
       try {
-        res = await fetch("/api/submit", {
+        result = await customFetch("/api/submit", {
           method: "POST",
           signal: controller.signal,
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${localStorage.getItem("ranklens_token")}`,
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         });
       } finally {
         clearTimeout(timeout);
       }
-      if (!res.ok) throw new Error((await res.json()).error);
-      const result = await res.json();
-      const msgs = (result.submissions || []).map(
+      const subsList = Array.isArray(result.submissions) ? result.submissions : [result];
+      const msgs = subsList.map(
         (s: any) => `${s.platform}: ${s.success ? "Indexed" : "Failed"} — ${s.message}`
       ).join("\n");
       toast.success(`Submitted!\n${msgs}`);
@@ -242,6 +225,35 @@ export default function Indexing() {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleGenerateSitemap = async () => {
+    if (!sitemapUrlInput.trim()) return;
+    setGeneratingSitemap(true);
+    try {
+      const data = await customFetch<{ xml: string; count: number }>("/api/sites/generate-sitemap", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: sitemapUrlInput.trim() }),
+      });
+      setGeneratedSitemap({ xml: data.xml, count: data.count });
+      toast.success(`Generated sitemap.xml with ${data.count} URLs`);
+    } catch (err: any) {
+      toast.error(err.message || "Failed to generate sitemap");
+    } finally {
+      setGeneratingSitemap(false);
+    }
+  };
+
+  const downloadSitemap = () => {
+    if (!generatedSitemap) return;
+    const blob = new Blob([generatedSitemap.xml], { type: "application/xml" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "sitemap.xml";
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const filteredSubmissions = submissions.filter(s => {
@@ -330,7 +342,7 @@ export default function Indexing() {
                 onChange={(e) => setSubmitUrl(e.target.value)}
                 className="bg-muted/40 border-white/10 focus-visible:ring-cyan-500/50 focus-visible:border-cyan-500 h-11 flex-1"
               />
-              <Button onClick={handleSubmit} disabled={submitting || !submitUrl} className="h-11 gap-2">
+              <Button onClick={() => handleSubmit()} disabled={submitting || !submitUrl} className="h-11 gap-2">
                 {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                 Submit
               </Button>
@@ -370,6 +382,16 @@ export default function Indexing() {
                   )}
                 </div>
               ))}
+              <button
+                onClick={() => setSelectedPlatforms(selectedPlatforms.includes("all") ? ["bing"] : ["all"])}
+                className={`rounded-lg border px-3 py-1.5 text-xs font-bold uppercase tracking-wider transition-all ${
+                  selectedPlatforms.includes("all")
+                    ? "text-purple-400 border-purple-500/30 bg-purple-500/10"
+                    : "border-white/5 text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                All Engines
+              </button>
               <Badge variant="outline" className="text-[10px] bg-amber-500/5 border-amber-500/20 text-amber-400/80">Pro</Badge>
             </div>
           </div>
@@ -485,6 +507,24 @@ export default function Indexing() {
                           </Button>
                         </div>
                       </div>
+                      {!site.verified && site.verification_token && (
+                        <div className="rounded-lg border border-white/10 bg-black/20 px-3 py-2 flex items-center justify-between gap-2">
+                          <code className="text-[10px] text-muted-foreground truncate">
+                            {`<meta name="ranklens-verification" content="${site.verification_token}" />`}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard.writeText(`<meta name="ranklens-verification" content="${site.verification_token}" />`);
+                              toast.success("Verification meta tag copied");
+                            }}
+                            className="text-cyan-400 hover:text-cyan-300 shrink-0"
+                            title="Copy meta tag"
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      )}
                       {totalP > 0 && (
                         <div className="flex items-center gap-4 text-[10px] text-muted-foreground">
                           <span>{totalP} submitted</span>
@@ -530,26 +570,56 @@ export default function Indexing() {
             </div>
           )}
 
-          <div className="rounded-xl border border-amber-500/10 bg-amber-500/[0.02] p-4">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400 mb-2">Coming Soon</h3>
-            <ul className="space-y-1.5 text-[11px] text-muted-foreground">
-              <li className="flex items-center gap-2">
-                <ExternalLink className="h-3 w-3 shrink-0" />
-                Google Search Console — index coverage, search traffic, queries
-              </li>
-              <li className="flex items-center gap-2">
-                <ExternalLink className="h-3 w-3 shrink-0" />
-                Bing Webmaster Tools — crawl stats, keyword rankings
-              </li>
-              <li className="flex items-center gap-2">
-                <ExternalLink className="h-3 w-3 shrink-0" />
-                Yandex Webmaster — site health, search analytics
-              </li>
-              <li className="flex items-center gap-2">
-                <ExternalLink className="h-3 w-3 shrink-0" />
-                Per-page inspection — check if a specific URL is indexed
-              </li>
-            </ul>
+          <div className="rounded-xl border border-white/5 bg-white/[0.02] p-5 space-y-3">
+            <div className="flex items-center gap-2">
+              <FileCode className="h-4 w-4 text-cyan-400" />
+              <h2 className="text-sm font-bold uppercase tracking-wider text-foreground">XML Sitemap Generator</h2>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Crawl your homepage internal links to generate a ready-to-upload <code className="text-foreground">sitemap.xml</code>.
+            </p>
+            <div className="flex gap-2">
+              <Input
+                placeholder="https://yoursite.com"
+                value={sitemapUrlInput}
+                onChange={(e) => setSitemapUrlInput(e.target.value)}
+                className="bg-muted/40 border-white/10 h-9 text-xs flex-1 min-w-0"
+              />
+              <Button
+                size="sm"
+                onClick={handleGenerateSitemap}
+                disabled={generatingSitemap || !sitemapUrlInput.trim()}
+                className="shrink-0"
+              >
+                {generatingSitemap ? <Loader2 className="h-4 w-4 animate-spin" /> : "Generate"}
+              </Button>
+            </div>
+            {generatedSitemap && (
+              <div className="space-y-2 pt-2 border-t border-white/10">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-emerald-400 font-semibold">{generatedSitemap.count} URLs included</span>
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        navigator.clipboard.writeText(generatedSitemap.xml);
+                        toast.success("sitemap.xml copied");
+                      }}
+                      className="h-7 gap-1 text-[11px]"
+                    >
+                      <Copy className="h-3 w-3" /> Copy
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={downloadSitemap} className="h-7 gap-1 text-[11px]">
+                      <Download className="h-3 w-3" /> Download
+                    </Button>
+                  </div>
+                </div>
+                <pre className="max-h-36 overflow-auto rounded-lg bg-black/40 p-2 text-[10px] text-muted-foreground font-mono">
+                  {generatedSitemap.xml}
+                </pre>
+              </div>
+            )}
           </div>
         </div>
       </div>

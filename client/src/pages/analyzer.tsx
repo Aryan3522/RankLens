@@ -1,13 +1,13 @@
 import { useMemo, useState, useEffect } from "react";
 import {
   useCreateAnalysis, useListAnalyses, useListProjects,
-  getListAnalysesQueryKey, useDeleteAnalysis
+  getListAnalysesQueryKey, useDeleteAnalysis, useAnalysisQuota, useCompareAnalysis
 } from "@/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import {
   Search, Globe, Youtube, Instagram, Clock, CheckCircle,
-  XCircle, RefreshCw, ArrowRight, Trash2, Zap
+  XCircle, RefreshCw, ArrowRight, Trash2, Zap, Swords
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,16 +16,19 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { AnalysisProgress } from "@/components/analysis-progress";
+import { CompetitorCompareCard } from "@/components/competitor-compare-card";
 import { RateLimitDialog } from "@/components/rate-limit-dialog";
+import { getCurrentUserFromToken, hasUnlimitedPlanAccess } from "@/api/auth";
 import { normalizeUrl } from "@/lib/utils";
+import { formatResetCountdown } from "@/lib/browser-quota";
 
 type AnalysisType = "website" | "youtube" | "instagram";
 type SortOption = "newest" | "oldest" | "az" | "za" | "highestScore" | "lowestScore";
 
-const ANALYSIS_TABS: { type: AnalysisType; label: string; icon: any; placeholder: string; comingSoon?: boolean }[] = [
+const ANALYSIS_TABS: { type: AnalysisType; label: string; icon: any; placeholder: string }[] = [
   { type: "website", label: "Website", icon: Globe, placeholder: "https://example.com" },
-  { type: "youtube", label: "YouTube", icon: Youtube, placeholder: "https://youtube.com/watch?v=...", comingSoon: true },
-  { type: "instagram", label: "Instagram", icon: Instagram, placeholder: "https://instagram.com/p/...", comingSoon: true },
+  { type: "youtube", label: "YouTube", icon: Youtube, placeholder: "https://youtube.com/watch?v=..." },
+  { type: "instagram", label: "Instagram", icon: Instagram, placeholder: "https://instagram.com/..." },
 ];
 
 function StatusIcon({ status }: { status: string }) {
@@ -45,10 +48,17 @@ export default function Analyzer() {
   const [sortBy, setSortBy] = useState<SortOption>("newest");
   const [pendingAnalysisId, setPendingAnalysisId] = useState<string | null>(null);
   const [rateLimit, setRateLimit] = useState<{ open: boolean; seconds: number }>({ open: false, seconds: 60 });
+  const [compareMode, setCompareMode] = useState(false);
+  const [competitorUrl, setCompetitorUrl] = useState("");
+  const [compareResult, setCompareResult] = useState<{ primary: any; competitor: any } | null>(null);
 
   const { data: analyses, isLoading } = useListAnalyses();
   const { data: projects } = useListProjects();
+  const { data: quota } = useAnalysisQuota();
+  const currentUser = getCurrentUserFromToken();
+  const unlimitedAccess = hasUnlimitedPlanAccess(currentUser);
   const createAnalysis = useCreateAnalysis();
+  const compareAnalysis = useCompareAnalysis();
   const deleteAnalysis = useDeleteAnalysis();
   const queryClient = useQueryClient();
   const [, navigate] = useLocation();
@@ -70,7 +80,7 @@ export default function Analyzer() {
       }
       if (pending && pending.status === "failed") {
         setPendingAnalysisId(null);
-        if (pending.retryAfter != null) {
+        if (pending.retryAfter != null && !unlimitedAccess) {
           setRateLimit({ open: true, seconds: pending.retryAfter });
         } else {
           toast.error("Analysis failed", { description: pending.message || "Unable to analyze this URL." });
@@ -88,9 +98,37 @@ export default function Analyzer() {
   }, [analyses, pendingAnalysisId, navigate, queryClient]);
 
   const handleSubmit = () => {
+    if (!unlimitedAccess && quota && quota.limit !== null && quota.remaining === 0) {
+      setRateLimit({ open: true, seconds: quota.retryAfterSeconds || 86400 });
+      return;
+    }
     const normalized = normalizeUrl(url);
     if (!normalized) {
       toast.error("Enter a URL", { description: "Paste a website, landing page, or blog URL." });
+      return;
+    }
+
+    if (compareMode && type === "website") {
+      const normalizedComp = normalizeUrl(competitorUrl);
+      if (!normalizedComp) {
+        toast.error("Enter competitor URL", { description: "Paste a competitor website URL to compare." });
+        return;
+      }
+      setCompareResult(null);
+      compareAnalysis.mutate(
+        { primaryUrl: normalized, competitorUrl: normalizedComp },
+        {
+          onSuccess: (res) => {
+            setCompareResult(res);
+            toast.success("Comparison complete");
+          },
+          onError: (err: any) => {
+            toast.error("Comparison failed", {
+              description: err?.data?.error || err.message || "Please try again.",
+            });
+          },
+        },
+      );
       return;
     }
 
@@ -163,29 +201,59 @@ export default function Analyzer() {
       </div>
 
       <div className="relative rounded-xl border border-white/5 bg-white/[0.02] p-6 space-y-5">
-        <div className="flex flex-wrap gap-2">
-          {ANALYSIS_TABS.map(({ type: t, label, icon: Icon, comingSoon }) => (
+        {(unlimitedAccess || quota) && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/10 bg-muted/30 px-4 py-2.5 text-xs">
+            {unlimitedAccess || quota?.limit === null ? (
+              <span className="font-semibold text-emerald-400">
+                {(unlimitedAccess ? (currentUser?.plan || "enterprise") : quota!.plan).toUpperCase()} plan · Unlimited daily analyses
+              </span>
+            ) : quota && quota.remaining && quota.remaining > 0 ? (
+              <span className="text-muted-foreground">
+                Daily allowance: <strong className="text-foreground">1 / 1 remaining</strong> (resets every 24 hours)
+              </span>
+            ) : (
+              <span className="font-medium text-amber-400">
+                Daily limit reached (0 / 1 remaining) · Resets in{" "}
+                <strong className="font-mono">{formatResetCountdown(quota?.retryAfterSeconds ?? 0)}</strong>
+              </span>
+            )}
+            {!unlimitedAccess && quota && quota.limit !== null && (
+              <Link href="/pricing" className="font-semibold text-cyan-400 hover:underline">
+                Upgrade to Pro for unlimited
+              </Link>
+            )}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          {ANALYSIS_TABS.map(({ type: t, label, icon: Icon }) => (
             <button
               key={t}
-              onClick={() => !comingSoon && setType(t)}
-              disabled={comingSoon}
-              title={comingSoon ? `${label} analysis is coming soon` : undefined}
-              className={`relative flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-300 ${comingSoon
-                ? "bg-white/[0.02] text-muted-foreground/40 border border-white/5 cursor-not-allowed"
-                : type === t
+              onClick={() => { setType(t); if (t !== "website") setCompareMode(false); }}
+              className={`relative flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-300 ${
+                type === t
                   ? "bg-cyan-500/20 text-cyan-400 border border-cyan-500/50 shadow-[0_0_15px_rgba(6,182,212,0.3)] glow-border-effect"
                   : "bg-white/5 text-muted-foreground border border-white/10 hover:text-white hover:bg-white/10 glow-border-effect"
                 }`}
             >
               <Icon className="w-4 h-4" />
               {label}
-              {comingSoon && (
-                <span className="text-[8px] font-bold uppercase tracking-widest bg-amber-500/20 text-amber-400/80 border border-amber-500/20 px-1.5 py-0.5 rounded">
-                  Soon
-                </span>
-              )}
             </button>
           ))}
+          {type === "website" && (
+            <button
+              type="button"
+              onClick={() => setCompareMode((v) => !v)}
+              className={`ml-auto flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider border transition-all ${
+                compareMode
+                  ? "bg-purple-500/20 text-purple-300 border-purple-500/50"
+                  : "bg-white/5 text-muted-foreground border-white/10 hover:text-foreground"
+              }`}
+            >
+              <Swords className="w-4 h-4" />
+              {compareMode ? "Comparing 2 URLs" : "Compare Competitor"}
+            </button>
+          )}
         </div>
 
         <div className="space-y-4">
@@ -202,23 +270,39 @@ export default function Analyzer() {
               />
               <Button
                 onClick={handleSubmit}
-                disabled={createAnalysis.isPending || !!pendingAnalysisId || !url.trim()}
+                disabled={createAnalysis.isPending || compareAnalysis.isPending || !!pendingAnalysisId || !url.trim() || (compareMode && !competitorUrl.trim())}
                 className="gap-2 shrink-0 min-w-[120px]"
               >
-                {createAnalysis.isPending || !!pendingAnalysisId ? (
+                {createAnalysis.isPending || compareAnalysis.isPending || !!pendingAnalysisId ? (
                   <>
                     <RefreshCw className="w-4 h-4 animate-spin" />
-                    Analyzing...
+                    {compareMode ? "Comparing..." : "Analyzing..."}
                   </>
                 ) : (
                   <>
                     <Zap className="w-4 h-4" />
-                    Analyze
+                    {compareMode ? "Compare" : "Analyze"}
                   </>
                 )}
               </Button>
             </div>
           </div>
+
+          {compareMode && type === "website" && (
+            <div className="space-y-2">
+              <Label htmlFor="competitor-url-input" className="text-muted-foreground uppercase tracking-widest text-[10px] font-bold">
+                Competitor URL
+              </Label>
+              <Input
+                id="competitor-url-input"
+                value={competitorUrl}
+                onChange={(e) => setCompetitorUrl(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
+                placeholder="https://competitor.com"
+                className="bg-muted/40 border-white/10 focus-visible:ring-purple-500/50 focus-visible:border-purple-500"
+              />
+            </div>
+          )}
 
           <div className="space-y-2">
             <Label htmlFor="project-select" className="text-muted-foreground uppercase tracking-widest text-[10px] font-bold">Assign to project (optional)</Label>
@@ -243,11 +327,20 @@ export default function Analyzer() {
                 <p className="font-black text-lg neon-text-cyan tracking-tight">Analyzing your page</p>
                 <p className="text-xs text-muted-foreground">This usually takes a few seconds.</p>
               </div>
-              <AnalysisProgress status={pendingAnalysis?.status} />
+              <AnalysisProgress
+                status={pendingAnalysis?.status}
+                stage={pendingAnalysis?.liveStage}
+                progress={pendingAnalysis?.liveProgress}
+                message={pendingAnalysis?.liveMessage}
+              />
             </div>
           </div>
         )}
       </div>
+
+      {compareResult && (
+        <CompetitorCompareCard primary={compareResult.primary} competitor={compareResult.competitor} />
+      )}
 
       <div className="space-y-4 pt-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">

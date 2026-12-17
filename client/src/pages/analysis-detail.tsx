@@ -1,14 +1,15 @@
 import { useState } from "react";
-import { useGetAnalysis, getGetAnalysisQueryKey, useRerunAnalysis, getListAnalysesQueryKey, useDeleteAnalysis } from "@/api";
+import { useGetAnalysis, getGetAnalysisQueryKey, useRerunAnalysis, getListAnalysesQueryKey, useDeleteAnalysis, useShareAnalysis, useCompareAnalysis } from "@/api";
 import { Link, useLocation } from "wouter";
 import {
   ArrowLeft, RefreshCw, CheckCircle, XCircle, Clock, AlertTriangle, Info,
   Globe, Youtube, Instagram, ExternalLink, ChevronDown, ChevronUp, Code, Wrench, BookOpen, Trash2,
   Activity, Zap, ShieldCheck, Accessibility as AccessibilityIcon,
   Brain, Sparkles, Eye, Lightbulb, Download, ListChecks, BadgeCheck, Quote, Tags, Cpu, Rocket,
-  Copy, Check,
+  Copy, Check, TrendingUp, TrendingDown, FileSearch, Wand2, FileCode, Share2, Swords,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -17,11 +18,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { GlowCard } from "@/components/ui/glow-card";
 import { AnalysisProgress } from "@/components/analysis-progress";
+import { CompetitorCompareCard } from "@/components/competitor-compare-card";
 import { downloadAnalysisReport, copyAnalysisReport } from "@/lib/export-analysis";
+import { normalizeUrl } from "@/lib/utils";
 import { Lazy3D } from "@/components/three/Lazy3D";
 import { UniverseFallback } from "@/components/three/fallbacks/UniverseFallback";
 import { SignalRadar } from "@/components/charts/SignalRadar";
-import type { AiCategory, AiEngineReadiness, ActionItem } from "@/lib/storage";
+import type { AiCategory, AiEngineReadiness, ActionItem, AnalysisComparison, CrawlHealth, SampledPageSummary, AiAssets } from "@/lib/storage";
 
 const universeLoader = () => import("@/components/three/scenes/AIVisibilityUniverse");
 
@@ -285,11 +288,15 @@ export default function AnalysisDetail({ id }: { id: string }) {
   });
   const rerun = useRerunAnalysis();
   const deleteAnalysis = useDeleteAnalysis();
+  const shareAnalysis = useShareAnalysis();
+  const compareAnalysis = useCompareAnalysis();
   const queryClient = useQueryClient();
   const [, navigate] = useLocation();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [copiedScope, setCopiedScope] = useState<"all" | "seo" | "ai" | null>(null);
+  const [competitorInput, setCompetitorInput] = useState("");
+  const [compareResult, setCompareResult] = useState<{ primary: any; competitor: any } | null>(null);
 
   const handleCopy = async (scope: "all" | "seo" | "ai" = "all") => {
     const labels = { all: "Full fix brief", seo: "SEO fix brief", ai: "AI visibility fix brief" };
@@ -322,6 +329,41 @@ export default function AnalysisDetail({ id }: { id: string }) {
     });
   };
 
+  const handleShare = () => {
+    shareAnalysis.mutate(
+      { id },
+      {
+        onSuccess: (res) => {
+          navigator.clipboard?.writeText(res.shareUrl).catch(() => {});
+          toast.success("Public report link copied", { description: res.shareUrl });
+        },
+        onError: (err) => {
+          toast.error(err.message || "Could not create share link");
+        },
+      },
+    );
+  };
+
+  const handleCompare = () => {
+    const comp = normalizeUrl(competitorInput);
+    if (!comp || !analysis?.url) {
+      toast.error("Enter a valid competitor URL");
+      return;
+    }
+    compareAnalysis.mutate(
+      { primaryUrl: analysis.url, competitorUrl: comp },
+      {
+        onSuccess: (res) => {
+          setCompareResult(res);
+          toast.success("Competitor benchmark ready");
+        },
+        onError: (err: any) => {
+          toast.error(err?.data?.error || err.message || "Comparison failed");
+        },
+      },
+    );
+  };
+
   if (isLoading) {
     return (
       <div className="w-full max-w-[1200px] mx-auto space-y-6">
@@ -342,6 +384,33 @@ export default function AnalysisDetail({ id }: { id: string }) {
           <h1 className="text-2xl font-black tracking-tight mb-2">Coming soon</h1>
           <p className="text-muted-foreground max-w-md mx-auto mb-6">{analysis.message || "This content type isn't analyzable yet."}</p>
           <Link href="/analyzer"><Button className="gap-2">Analyze a website instead <Globe className="w-4 h-4" /></Button></Link>
+        </GlowCard>
+      </div>
+    );
+  }
+
+  if (analysis.status === "failed") {
+    return (
+      <div className="w-full max-w-[900px] mx-auto pt-10">
+        <Link href="/analyzer"><Button variant="ghost" className="mb-6 gap-2"><ArrowLeft className="w-4 h-4" /> Back to analyzer</Button></Link>
+        <GlowCard className="p-10 text-center border-red-500/30" glowColor="rgba(239,68,68,0.12)">
+          <div className="w-16 h-16 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center mx-auto mb-5">
+            <XCircle className="w-8 h-8 text-red-400" />
+          </div>
+          <h1 className="text-2xl font-black tracking-tight mb-2">Analysis could not complete</h1>
+          <p className="text-muted-foreground max-w-md mx-auto mb-6">
+            {analysis.message || "We couldn't analyze this URL right now. Verify the URL is publicly reachable and try again."}
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {analysis.retryAfter != null ? (
+              <Link href="/pricing"><Button className="gap-2">Upgrade to Pro for unlimited</Button></Link>
+            ) : (
+              <Button onClick={handleRerun} disabled={rerun.isPending} className="gap-2">
+                <RefreshCw className={`w-4 h-4 ${rerun.isPending ? "animate-spin" : ""}`} /> Retry analysis
+              </Button>
+            )}
+            <Link href="/analyzer"><Button variant="outline">Analyze another URL</Button></Link>
+          </div>
         </GlowCard>
       </div>
     );
@@ -407,6 +476,9 @@ export default function AnalysisDetail({ id }: { id: string }) {
                 <span className="hidden sm:inline text-xs font-bold uppercase tracking-widest">{copiedScope === "all" ? "Copied" : "Copy for AI"}</span>
               </Button>
               <Button variant="outline" size="icon" onClick={() => downloadAnalysisReport(analysis as any)} className="border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10 w-10 h-10" title="Download the AI fix brief (.md)"><Download className="w-4 h-4" /></Button>
+              <Button variant="outline" size="icon" onClick={handleShare} disabled={shareAnalysis.isPending} className="border-cyan-500/30 text-cyan-400 hover:bg-cyan-500/10 w-10 h-10" title="Create & copy public share link">
+                {shareAnalysis.isPending ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Share2 className="w-4 h-4" />}
+              </Button>
             </>
           )}
           <Button variant="outline" size="icon" onClick={handleRerun} disabled={rerun.isPending || running} className="border-cyan-500/30 text-cyan-400 hover:bg-cyan-500/10 w-10 h-10" title="Re-run"><RefreshCw className={`w-4 h-4 ${rerun.isPending ? "animate-spin" : ""}`} /></Button>
@@ -414,11 +486,16 @@ export default function AnalysisDetail({ id }: { id: string }) {
         </div>
       </div>
 
-      {/* Running → staged progress */}
+      {/* Running → real SSE staged progress */}
       {running ? (
         <GlowCard className="py-12 px-6" glowColor="rgba(6,182,212,0.12)">
           <div className="text-center mb-6"><p className="font-black text-lg neon-text-cyan tracking-tight">Generating your report</p></div>
-          <AnalysisProgress status={analysis.status} />
+          <AnalysisProgress
+            status={analysis.status}
+            stage={analysis.liveStage}
+            progress={analysis.liveProgress}
+            message={analysis.liveMessage}
+          />
         </GlowCard>
       ) : (
         <>
@@ -434,6 +511,81 @@ export default function AnalysisDetail({ id }: { id: string }) {
               </div>
             </GlowCard>
           )}
+
+          {/* Before vs. After comparison */}
+          {analysis.comparison && (() => {
+            const cmp = analysis.comparison as AnalysisComparison;
+            const seoDelta = cmp.previousSeoScore != null ? seoScore - cmp.previousSeoScore : null;
+            const aiDelta = cmp.previousAiScore != null ? aiScore - cmp.previousAiScore : null;
+            const formatDelta = (d: number) => (d > 0 ? `+${d}` : `${d}`);
+            const positive = (seoDelta ?? 0) >= 0 && (aiDelta ?? 0) >= 0;
+            return (
+              <GlowCard className="p-5 sm:p-6" glowColor={positive ? "rgba(16,185,129,0.12)" : "rgba(245,158,11,0.12)"}>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-start gap-3">
+                    <div className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${positive ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400" : "bg-amber-500/10 border-amber-500/20 text-amber-400"}`}>
+                      {positive ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-1">Progress Since Last Scan</p>
+                      <p className="text-xs sm:text-sm text-foreground">
+                        SEO <span className="font-semibold tabular-nums">{cmp.previousSeoScore ?? "—"} → {seoScore}</span>
+                        {seoDelta != null && (
+                          <>{" "}<span className={seoDelta > 0 ? "text-emerald-400 font-semibold" : seoDelta < 0 ? "text-rose-400 font-semibold" : "text-muted-foreground"}>({formatDelta(seoDelta)})</span></>
+                        )}
+                        {" · "}
+                        AI Visibility <span className="font-semibold tabular-nums">{cmp.previousAiScore ?? "—"} → {aiScore}</span>
+                        {aiDelta != null && (
+                          <>{" "}<span className={aiDelta > 0 ? "text-emerald-400 font-semibold" : aiDelta < 0 ? "text-rose-400 font-semibold" : "text-muted-foreground"}>({formatDelta(aiDelta)})</span></>
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    {cmp.resolvedIssues.length > 0 && (
+                      <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
+                        {cmp.resolvedIssues.length} resolved
+                      </Badge>
+                    )}
+                    {cmp.newIssues.length > 0 && (
+                      <Badge variant="outline" className="border-amber-500/30 bg-amber-500/10 text-amber-400">
+                        {cmp.newIssues.length} new
+                      </Badge>
+                    )}
+                    {cmp.resolvedIssues.length === 0 && cmp.newIssues.length === 0 && (
+                      <Badge variant="outline" className="border-border text-muted-foreground">
+                        Same issue set
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+                {(cmp.resolvedIssues.length > 0 || cmp.newIssues.length > 0) && (
+                  <div className="mt-4 pt-4 border-t border-border/60 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                    {cmp.resolvedIssues.length > 0 && (
+                      <div>
+                        <p className="font-semibold text-emerald-400 mb-2">Resolved since last scan</p>
+                        <ul className="space-y-1 text-muted-foreground">
+                          {cmp.resolvedIssues.slice(0, 4).map((title: string) => (
+                            <li key={title} className="flex items-center gap-2 truncate"><CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" /><span className="truncate">{title}</span></li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {cmp.newIssues.length > 0 && (
+                      <div>
+                        <p className="font-semibold text-amber-400 mb-2">Newly detected</p>
+                        <ul className="space-y-1 text-muted-foreground">
+                          {cmp.newIssues.slice(0, 4).map((title: string) => (
+                            <li key={title} className="flex items-center gap-2 truncate"><AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" /><span className="truncate">{title}</span></li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </GlowCard>
+            );
+          })()}
 
           {/* Hero score rings */}
           <div className="grid md:grid-cols-2 gap-4 sm:gap-5">
@@ -457,6 +609,31 @@ export default function AnalysisDetail({ id }: { id: string }) {
             )}
           </div>
 
+          {analysis.type === "website" && (
+            <GlowCard className="p-4 sm:p-6 space-y-4" glowColor="rgba(6,182,212,0.08)">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
+                <div className="flex items-center gap-2">
+                  <Swords className="w-4 h-4 text-cyan-400" />
+                  <span className="text-xs font-bold uppercase tracking-wider text-foreground">Compare vs. Competitor</span>
+                </div>
+                <div className="flex gap-2 flex-1 sm:max-w-md">
+                  <Input
+                    value={competitorInput}
+                    onChange={(e) => setCompetitorInput(e.target.value)}
+                    placeholder="https://competitor.com"
+                    className="h-9 bg-muted/40 border-white/10 text-xs"
+                  />
+                  <Button size="sm" onClick={handleCompare} disabled={compareAnalysis.isPending || !competitorInput.trim()} className="shrink-0">
+                    {compareAnalysis.isPending ? "Comparing..." : "Compare"}
+                  </Button>
+                </div>
+              </div>
+              {compareResult && (
+                <CompetitorCompareCard primary={compareResult.primary} competitor={compareResult.competitor} />
+              )}
+            </GlowCard>
+          )}
+
           {/* Section tabs — mirrors the product Output Structure */}
           <Tabs defaultValue="ai" className="w-full pt-2">
             <TabsList className="bg-muted/40 p-1 border border-white/5 rounded-xl flex-wrap h-auto gap-1">
@@ -466,6 +643,7 @@ export default function AnalysisDetail({ id }: { id: string }) {
               <TabsTrigger value="opps" className="rounded-lg data-[state=active]:bg-cyan-500/10 data-[state=active]:text-cyan-400 border border-transparent data-[state=active]:border-cyan-500/30"><Tags className="w-3.5 h-3.5 mr-1.5" />Opportunities</TabsTrigger>
               <TabsTrigger value="technical" className="rounded-lg data-[state=active]:bg-amber-500/10 data-[state=active]:text-amber-400 border border-transparent data-[state=active]:border-amber-500/30"><Code className="w-3.5 h-3.5 mr-1.5" />Technical{sectionCount(technicalIssues.length)}</TabsTrigger>
               <TabsTrigger value="plan" className="rounded-lg data-[state=active]:bg-cyan-500/10 data-[state=active]:text-cyan-400 border border-transparent data-[state=active]:border-cyan-500/30"><ListChecks className="w-3.5 h-3.5 mr-1.5" />Action Plan{sectionCount(actionPlan.length)}</TabsTrigger>
+              <TabsTrigger value="aikit" className="rounded-lg data-[state=active]:bg-purple-500/10 data-[state=active]:text-purple-400 border border-transparent data-[state=active]:border-purple-500/30"><Wand2 className="w-4 h-4 mr-2" />AI Kit</TabsTrigger>
             </TabsList>
 
             {/* ===== AI VISIBILITY ===== */}
@@ -591,6 +769,115 @@ export default function AnalysisDetail({ id }: { id: string }) {
 
             {/* ===== TECHNICAL ===== */}
             <TabsContent value="technical" className="mt-6 space-y-4">
+              {(analysis.crawlHealth || (analysis.sampledPages && analysis.sampledPages.length > 0)) && (
+                <GlowCard className="p-5 sm:p-6 space-y-4" glowColor="rgba(6,182,212,0.1)">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center shrink-0">
+                      <FileSearch className="w-4 h-4 text-cyan-400" />
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-widest text-cyan-400">Crawl Diagnostics</p>
+                      <h3 className="text-sm sm:text-base font-semibold text-foreground">Site Crawl &amp; Sampled Pages</h3>
+                    </div>
+                  </div>
+
+                  {analysis.crawlHealth && (() => {
+                    const crawl = analysis.crawlHealth as CrawlHealth;
+                    return (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div className="rounded-xl border border-border/60 bg-background/40 p-4">
+                        <p className="text-[11px] text-muted-foreground mb-1">robots.txt</p>
+                        <p className="text-sm font-semibold text-foreground flex items-center gap-2">
+                          {crawl.robotsTxtFound ? (
+                            <><CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" /> Found</>
+                          ) : (
+                            <><AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" /> Missing</>
+                          )}
+                        </p>
+                        {crawl.robotsBlocksAll && (
+                          <p className="text-xs text-rose-400 mt-1">Blocks all crawlers (Disallow: /)</p>
+                        )}
+                      </div>
+
+                      <div className="rounded-xl border border-border/60 bg-background/40 p-4">
+                        <p className="text-[11px] text-muted-foreground mb-1">AI Crawler Access</p>
+                        {crawl.blockedAiBots.length === 0 ? (
+                          <p className="text-sm font-semibold text-emerald-400 flex items-center gap-2">
+                            <CheckCircle className="w-4 h-4 shrink-0" /> Open to AI bots
+                          </p>
+                        ) : (
+                          <div>
+                            <p className="text-sm font-semibold text-amber-400 flex items-center gap-2">
+                              <AlertTriangle className="w-4 h-4 shrink-0" /> {crawl.blockedAiBots.length} blocked
+                            </p>
+                            <p className="text-xs text-muted-foreground mt-1 truncate" title={crawl.blockedAiBots.join(", ")}>
+                              {crawl.blockedAiBots.join(", ")}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="rounded-xl border border-border/60 bg-background/40 p-4">
+                        <p className="text-[11px] text-muted-foreground mb-1">sitemap.xml</p>
+                        <p className="text-sm font-semibold text-foreground flex items-center gap-2">
+                          {crawl.sitemapFound ? (
+                            <><CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" /> {crawl.sitemapUrlCount} URLs</>
+                          ) : (
+                            <><AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" /> Not found</>
+                          )}
+                        </p>
+                        {crawl.sitemapUrl && (
+                          <p className="text-xs text-muted-foreground mt-1 truncate" title={crawl.sitemapUrl}>
+                            {crawl.sitemapUrl}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    );
+                  })()}
+
+                  {analysis.sampledPages && analysis.sampledPages.length > 0 && (
+                    <div className="pt-2 border-t border-border/60">
+                      <p className="text-xs font-semibold text-muted-foreground mb-3">
+                        Sampled Internal Pages ({analysis.sampledPages.length})
+                      </p>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead>
+                            <tr className="border-b border-border/60 text-muted-foreground">
+                              <th className="py-2 pr-3 font-medium">Page URL</th>
+                              <th className="py-2 px-3 font-medium">Status</th>
+                              <th className="py-2 px-3 font-medium">Title</th>
+                              <th className="py-2 px-3 font-medium text-right">H1</th>
+                              <th className="py-2 pl-3 font-medium text-right">Words</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border/40">
+                            {(analysis.sampledPages as SampledPageSummary[]).map((p: SampledPageSummary) => (
+                              <tr key={p.url}>
+                                <td className="py-2 pr-3 max-w-[220px] truncate font-mono text-[11px] text-foreground" title={p.url}>
+                                  {p.url}
+                                </td>
+                                <td className="py-2 px-3">
+                                  <span className={`font-semibold tabular-nums ${p.status >= 200 && p.status < 400 ? "text-emerald-400" : "text-rose-400"}`}>
+                                    {p.status || "ERR"}
+                                  </span>
+                                </td>
+                                <td className="py-2 px-3 max-w-[240px] truncate text-muted-foreground" title={p.title || undefined}>
+                                  {p.title || "—"}
+                                </td>
+                                <td className="py-2 px-3 text-right tabular-nums text-foreground">{p.h1Count}</td>
+                                <td className="py-2 pl-3 text-right tabular-nums text-foreground">{p.wordCount}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+                </GlowCard>
+              )}
+
               {technicalIssues.length === 0 ? (
                 <SectionEmpty icon={CheckCircle} title="No technical issues" desc="No performance or crawlability problems detected." glow="rgba(16,185,129,0.15)" />
               ) : (
@@ -614,6 +901,78 @@ export default function AnalysisDetail({ id }: { id: string }) {
                 <SectionEmpty icon={CheckCircle} title="Nothing urgent to fix" desc="No prioritized actions right now — your page is in good shape." glow="rgba(16,185,129,0.15)" />
               )}
             </TabsContent>
+
+            {/* ===== AI KIT (ONE-CLICK DEPLOYABLE ASSETS) ===== */}
+            <TabsContent value="aikit" className="mt-6 space-y-4">
+              {analysis.aiAssets ? (() => {
+                const assets = analysis.aiAssets as AiAssets;
+                const wrapScript = (json: string) => `<script type="application/ld+json">\n${json}\n</script>`;
+                return (
+                  <>
+                    <GlowCard className="p-4 sm:p-6" glowColor="rgba(168,85,247,0.12)">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="flex items-start gap-3">
+                          <div className="w-9 h-9 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center shrink-0">
+                            <Wand2 className="w-4 h-4 text-purple-400" />
+                          </div>
+                          <div>
+                            <p className="text-[10px] font-bold uppercase tracking-widest text-purple-400 mb-1">Tailored AI Readiness Kit</p>
+                            <p className="text-xs sm:text-sm text-muted-foreground">
+                              Generated directly from {analysis.url}. Paste these assets into your site to make ChatGPT, Claude, Gemini, and Perplexity cite you accurately.
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {assets.detectedSchemaTypes.length > 0 ? (
+                            assets.detectedSchemaTypes.map((t) => (
+                              <Badge key={t} variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-[10px]">
+                                Detected: {t}
+                              </Badge>
+                            ))
+                          ) : (
+                            <Badge variant="outline" className="border-amber-500/30 bg-amber-500/10 text-amber-400 text-[10px]">
+                              No schema detected on page
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
+                    </GlowCard>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                      <AssetSnippetCard
+                        title="llms.txt (AI Crawler Guide)"
+                        subtitle="Upload to https://yourdomain.com/llms.txt so AI agents discover your core pages and summary."
+                        code={assets.llmsTxt}
+                        downloadFilename="llms.txt"
+                      />
+                      <AssetSnippetCard
+                        title="<head> Meta & Canonical Pack"
+                        subtitle="Paste inside <head> to ensure clean titles, descriptions, canonical URLs, and link previews."
+                        code={assets.headMetaSnippet}
+                      />
+                      <AssetSnippetCard
+                        title="Organization + WebSite JSON-LD"
+                        subtitle="Ready-to-paste <script> block establishing your brand entity and verified social profiles."
+                        code={wrapScript(assets.organizationJsonLd)}
+                        downloadFilename="organization-schema.html"
+                      />
+                      <AssetSnippetCard
+                        title="FAQPage JSON-LD"
+                        subtitle="Structured Q&A snippet formatted for Google rich results and AI answer extraction."
+                        code={wrapScript(assets.faqJsonLd)}
+                        downloadFilename="faq-schema.html"
+                      />
+                    </div>
+                  </>
+                );
+              })() : (
+                <SectionEmpty
+                  icon={Wand2}
+                  title="AI Kit not generated yet"
+                  desc="Click Re-run at the top to generate a custom llms.txt and JSON-LD kit from this page's live content."
+                />
+              )}
+            </TabsContent>
           </Tabs>
         </>
       )}
@@ -630,6 +989,66 @@ function SignalPanel({ icon: Icon, label, cat }: { icon: any; label: string; cat
         <span className="text-lg font-black" style={{ color }}>{cat.score}</span>
       </div>
       <p className="text-[11px] text-muted-foreground leading-snug">{cat.weaknesses[0] ?? cat.strengths[0] ?? cat.whatItMeans}</p>
+    </GlowCard>
+  );
+}
+
+function AssetSnippetCard({
+  title,
+  subtitle,
+  code,
+  downloadFilename,
+}: {
+  title: string;
+  subtitle: string;
+  code: string;
+  downloadFilename?: string;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(code);
+    setCopied(true);
+    toast.success(`${title} copied`);
+    setTimeout(() => setCopied(false), 1800);
+  };
+
+  const handleDownload = () => {
+    if (!downloadFilename) return;
+    const blob = new Blob([code], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = downloadFilename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <GlowCard className="p-4 sm:p-6 flex flex-col gap-4" glowColor="rgba(6,182,212,0.08)">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+            <FileCode className="w-4 h-4 text-cyan-400 shrink-0" />
+            {title}
+          </h3>
+          <p className="text-xs text-muted-foreground mt-1">{subtitle}</p>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {downloadFilename && (
+            <Button size="sm" variant="outline" onClick={handleDownload} className="h-8 gap-1 text-xs">
+              <Download className="w-3 h-3" /> Save
+            </Button>
+          )}
+          <Button size="sm" variant="outline" onClick={handleCopy} className="h-8 gap-1 text-xs">
+            {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+            {copied ? "Copied" : "Copy"}
+          </Button>
+        </div>
+      </div>
+      <pre className="max-h-64 overflow-auto rounded-xl border border-border/60 bg-black/40 p-4 font-mono text-[11px] leading-relaxed text-foreground/90 whitespace-pre-wrap break-all">
+        {code}
+      </pre>
     </GlowCard>
   );
 }

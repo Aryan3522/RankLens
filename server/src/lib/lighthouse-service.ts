@@ -59,7 +59,7 @@ export interface LighthouseAuditResult {
 //   - disableStorageReset: false (clears cache)
 // ======================================================
 
-const AUDIT_TIMEOUT_MS = 60_000; // 60s hard limit
+const AUDIT_TIMEOUT_MS = 35_000; // 35s cap so slow targets fall back gracefully instead of timing out the HTTP request
 
 export async function runLighthouseAudit(
   url: string,
@@ -68,12 +68,21 @@ export async function runLighthouseAudit(
   logger.info({ url }, "Starting Lighthouse audit");
 
   let instance: PooledChrome | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let timedOut = false;
 
   try {
     // Acquire a Chrome instance from the pool
-    instance = await chromePool.acquire(15_000);
+    instance = await chromePool.acquire(10_000);
 
     // Run Lighthouse with a timeout wrapper
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        timedOut = true;
+        reject(new Error("Lighthouse audit timed out"));
+      }, AUDIT_TIMEOUT_MS);
+    });
+
     const runnerResult = await Promise.race([
       lighthouse(url, {
         port: instance.port,
@@ -91,8 +100,8 @@ export async function runLighthouseAudit(
         settings: {
           ...(desktopConfig as any).settings,
 
-          // Match Chrome DevTools defaults
-          maxWaitForLoad: 25_000,       // Lighthouse CLI default (was 45s)
+          // Keep load wait bounded so heavy pages don't exceed route budget
+          maxWaitForLoad: 18_000,
           disableStorageReset: false,    // Clear cache between runs like DevTools
 
           onlyCategories: [
@@ -103,7 +112,7 @@ export async function runLighthouseAudit(
           ],
         },
       } as any),
-      rejectAfter(AUDIT_TIMEOUT_MS, "Lighthouse audit timed out"),
+      timeoutPromise,
     ]);
 
     if (!runnerResult || typeof runnerResult === "string") {
@@ -223,19 +232,13 @@ export async function runLighthouseAudit(
 
     throw error;
   } finally {
-    // Release Chrome instance back to pool (NOT killed)
+    if (timer) clearTimeout(timer);
     if (instance) {
-      chromePool.release(instance);
+      if (timedOut) {
+        void chromePool.recycle(instance);
+      } else {
+        chromePool.release(instance);
+      }
     }
   }
-}
-
-// ======================================================
-// HELPERS
-// ======================================================
-
-function rejectAfter(ms: number, message: string): Promise<never> {
-  return new Promise((_, reject) =>
-    setTimeout(() => reject(new Error(message)), ms),
-  );
 }

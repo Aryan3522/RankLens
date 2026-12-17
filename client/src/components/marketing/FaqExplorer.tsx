@@ -6,9 +6,7 @@ import { cn } from "@/lib/utils";
 type Faq = { q: string; a: string };
 
 /**
- * Futuristic, searchable FAQ — a live-filtered list of glass rows that expand
- * with a smooth motion reveal (not a stock accordion). Single-open for focus;
- * an active row lights up with a gradient rail.
+ * Clean, Stripe/Linear-style searchable FAQ list with 1px hairline dividers.
  */
 export function FaqExplorer({ faqs }: { faqs: Faq[] }) {
   const [query, setQuery] = useState("");
@@ -23,81 +21,65 @@ export function FaqExplorer({ faqs }: { faqs: Faq[] }) {
 
   return (
     <div className="w-full">
-      {/* Search */}
-      <div className="skeu-inset mx-auto mb-6 flex max-w-2xl items-center gap-3 rounded-2xl px-4 py-3 focus-within:ring-2 focus-within:ring-primary/40">
+      <div className="mb-6 flex items-center gap-3 rounded-lg border border-border/80 bg-card/40 px-4 py-2 focus-within:border-[#5E6AD2]">
         <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search questions…"
-          className="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground/60"
+          className="w-full bg-transparent py-1 text-sm outline-none placeholder:text-muted-foreground/60"
           aria-label="Search FAQs"
         />
         {query && (
-          <button onClick={() => setQuery("")} className="text-[11px] font-semibold text-muted-foreground hover:text-foreground">
+          <button
+            type="button"
+            onClick={() => setQuery("")}
+            className="text-xs font-medium text-muted-foreground hover:text-foreground"
+          >
             Clear
           </button>
         )}
       </div>
 
-      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 lg:gap-4">
-        <AnimatePresence initial={false} mode="popLayout">
-          {filtered.map((f) => {
-            const isOpen = open === f.i;
-            return (
-              <motion.div
-                key={f.i}
-                layout
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-                className={cn(
-                  "skeu-sm group relative overflow-hidden rounded-2xl transition-shadow",
-                  isOpen && "ring-1 ring-primary/30",
-                )}
+      <div className="divide-y divide-border/70 border-y border-border/70">
+        {filtered.map((f) => {
+          const isOpen = open === f.i;
+          return (
+            <div key={f.i} className="group">
+              <button
+                type="button"
+                onClick={() => setOpen(isOpen ? null : f.i)}
+                className="flex w-full items-center justify-between gap-4 py-5 text-left"
+                aria-expanded={isOpen}
               >
-                {/* gradient rail on the active item */}
-                <span
+                <span className="text-sm font-medium tracking-tight text-foreground sm:text-base">{f.q}</span>
+                <Plus
                   className={cn(
-                    "absolute inset-y-0 left-0 w-0.5 bg-gradient-to-b from-primary to-secondary transition-opacity duration-300",
-                    isOpen ? "opacity-100" : "opacity-0",
+                    "h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 group-hover:text-foreground",
+                    isOpen && "rotate-45 text-[#5E6AD2]",
                   )}
                 />
-                <button
-                  onClick={() => setOpen(isOpen ? null : f.i)}
-                  className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left"
-                  aria-expanded={isOpen}
-                >
-                  <span className="font-display text-base font-bold tracking-tight">{f.q}</span>
-                  <Plus
-                    className={cn(
-                      "h-4 w-4 shrink-0 text-primary transition-transform duration-300",
-                      isOpen ? "rotate-45" : "group-hover:rotate-90",
-                    )}
-                  />
-                </button>
-                <AnimatePresence initial={false}>
-                  {isOpen && (
-                    <motion.div
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: "auto", opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-                      className="overflow-hidden"
-                    >
-                      <p className="px-5 pb-5 text-sm leading-relaxed text-muted-foreground">{f.a}</p>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </motion.div>
-            );
-          })}
-        </AnimatePresence>
+              </button>
+              <AnimatePresence initial={false}>
+                {isOpen && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: "auto", opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+                    className="overflow-hidden"
+                  >
+                    <p className="pb-5 pr-8 text-sm leading-relaxed text-muted-foreground">{f.a}</p>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          );
+        })}
 
         {filtered.length === 0 && (
-          <div className="skeu-sm rounded-2xl px-5 py-8 text-center text-sm text-muted-foreground">
-            No questions match “{query}”. Try a different term.
+          <div className="py-8 text-center text-sm text-muted-foreground">
+            No questions match &ldquo;{query}&rdquo;. Try another keyword.
           </div>
         )}
       </div>

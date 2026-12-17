@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
 @import "tailwindcss";
 @import "tw-animate-css";
 @plugin "@tailwindcss/typography";
@@ -686,6 +685,47 @@
   }
   .marquee-track:hover {
     animation-play-state: paused;
+  }
+
+  /* ── Modern Editorial SaaS Surface (Marketing Homepage) ──────────────── */
+  .mkt-page {
+    background-color: #09090b;
+    color: #fafafa;
+    background-image: radial-gradient(80% 50% at 50% -10%, rgb(94 106 210 / 0.14), transparent 70%);
+  }
+  .light .mkt-page {
+    background-color: #ffffff;
+    color: #09090b;
+    background-image: radial-gradient(80% 50% at 50% -10%, rgb(79 70 229 / 0.08), transparent 70%);
+  }
+  .mkt-page h1,
+  .mkt-page h2,
+  .mkt-page h3,
+  .mkt-page h4 {
+    font-family: var(--app-font-sans);
+    letter-spacing: -0.03em;
+  }
+  .mkt-card {
+    background: rgb(255 255 255 / 0.025);
+    border: 1px solid rgb(255 255 255 / 0.08);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05);
+  }
+  .light .mkt-card {
+    background: #ffffff;
+    border: 1px solid rgb(9 9 11 / 0.08);
+    box-shadow: 0 1px 2px rgb(9 9 11 / 0.04);
+  }
+  .mkt-browser-shadow {
+    box-shadow:
+      0 0 0 1px rgb(255 255 255 / 0.10),
+      0 24px 80px -12px rgb(0 0 0 / 0.75),
+      0 4px 20px rgb(0 0 0 / 0.4);
+  }
+  .light .mkt-browser-shadow {
+    box-shadow:
+      0 0 0 1px rgb(9 9 11 / 0.10),
+      0 24px 70px -12px rgb(15 23 42 / 0.18),
+      0 4px 16px rgb(15 23 42 / 0.06);
   }
 }
 

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useLocation, Link } from "wouter";
+import { useQueryClient } from "@tanstack/react-query";
 import { LogIn, UserPlus, Mail, Lock, User, Eye, EyeOff, ArrowRight, AtSign } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +15,7 @@ type AuthTab = "login" | "signup";
 export default function AuthPage() {
   const [tab, setTab] = useState<AuthTab>("login");
   const [, navigate] = useLocation();
+  const queryClient = useQueryClient();
 
   const switchTab = (t: AuthTab) => {
     setTab(t);
@@ -81,6 +83,7 @@ export default function AuthPage() {
         const res = await login(loginId, password);
         storeToken(res.token);
         setAuthTokenGetter(() => localStorage.getItem("ranklens_token"));
+        queryClient.invalidateQueries();
         toast.success("Logged in successfully");
         navigate("/dashboard");
       } catch (err: any) {
@@ -157,6 +160,7 @@ export default function AuthPage() {
         const res = await register(email, password, name, username || undefined);
         storeToken(res.token);
         setAuthTokenGetter(() => localStorage.getItem("ranklens_token"));
+        queryClient.invalidateQueries();
         toast.success("Account created successfully");
         navigate("/dashboard");
       } catch (err: any) {

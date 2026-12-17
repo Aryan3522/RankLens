@@ -125,7 +125,19 @@ async function resolveChromePath(): Promise<string | undefined> {
     logger.warn("No Chrome/Chromium found via puppeteer, @sparticuz/chromium, or system paths");
   }
 
-  // 3. Development: let chrome-launcher auto-detect
+  // 3. Development: prefer bundled puppeteer Chrome if available, else chrome-launcher auto-detect
+  try {
+    const { existsSync } = await import("fs");
+    const bundled = puppeteer.executablePath();
+    if (bundled && existsSync(bundled)) {
+      resolvedChromePath = bundled;
+      logger.info({ path: resolvedChromePath }, "Using puppeteer bundled Chromium");
+      return resolvedChromePath;
+    }
+  } catch {
+    // Fallback to chrome-launcher auto-detection
+  }
+
   resolvedChromePath = undefined;
   return resolvedChromePath;
 }
@@ -282,6 +294,37 @@ class ChromePool {
       instance.busy = true;
       waiter.resolve(instance);
       return;
+    }
+  }
+
+  /**
+   * Kill and replace a Chrome instance that timed out or wedged so subsequent
+   * audits never inherit an orphaned Lighthouse/Puppeteer session.
+   */
+  async recycle(instance: PooledChrome): Promise<void> {
+    const idx = this.pool.indexOf(instance);
+    if (idx !== -1) this.pool.splice(idx, 1);
+
+    try {
+      await instance.chrome.kill();
+    } catch {
+      // already dead
+    }
+
+    if (this.destroyed) return;
+
+    try {
+      const chromePath = await resolveChromePath();
+      const fresh = await this.launchInstance(chromePath);
+      this.pool.push(fresh);
+      if (this.waiters.length > 0) {
+        const waiter = this.waiters.shift()!;
+        clearTimeout(waiter.timer);
+        fresh.busy = true;
+        waiter.resolve(fresh);
+      }
+    } catch (err) {
+      logger.error({ error: err }, "Failed to replace recycled Chrome instance");
     }
   }
 

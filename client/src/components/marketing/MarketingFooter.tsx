@@ -1,49 +1,83 @@
 import { Link } from "wouter";
-import { FileText, GitBranch, Globe, Mail, ShieldCheck, Users } from "lucide-react";
+import { Command as CommandIcon } from "lucide-react";
 
-/** Footer ported from the original home page, restyled to be theme-aware. */
+const FOOTER_COLUMNS = [
+  {
+    heading: "Product & Tools",
+    links: [
+      { label: "Google SEO Overview", href: "#product", anchor: true },
+      { label: "AI Visibility Audit", href: "#capabilities", anchor: true },
+      { label: "Site SEO Analyzer", href: "/analyzer", anchor: false },
+      { label: "Rankings Dashboard", href: "/dashboard", anchor: false },
+    ],
+  },
+  {
+    heading: "Workspace Features",
+    links: [
+      { label: "Keyword Rank Tracker", href: "/keywords", anchor: false },
+      { label: "Project Workspaces", href: "/projects", anchor: false },
+      { label: "Saved Audit Reports", href: "/reports", anchor: false },
+      { label: "Transparent Pricing Plans", href: "#pricing", anchor: true },
+    ],
+  },
+  {
+    heading: "Resources & Indexing",
+    links: [
+      { label: "Audit Methodology", href: "#about", anchor: true },
+      { label: "Frequently Asked Questions", href: "#faq", anchor: true },
+      { label: "Account Sign In", href: "/login", anchor: false },
+      { label: "XML Sitemap", href: "/sitemap.xml", anchor: true },
+      { label: "Robots Policy", href: "/robots.txt", anchor: true },
+      { label: "Contact Support", href: "mailto:contact@ranklens.app", anchor: true },
+    ],
+  },
+];
+
+/** Clean multi-column SaaS footer aligned to the global 1280px container. */
 export function MarketingFooter() {
   return (
-    <footer className="border-t border-white/5 px-4 py-8">
-      <div className="flex w-full flex-col items-center justify-between gap-4 text-muted-foreground md:flex-row">
-        <div className="flex flex-col items-center gap-1 md:items-start">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-cyan-500" />
-            <p className="text-xs">
-              © 2026 RankLens · SEO &amp; AI Visibility Intelligence · 100% free core analysis, 100% private
+    <footer className="border-t border-border/70 py-16">
+      <div className="mx-auto max-w-[1280px] px-6 sm:px-8 lg:px-12">
+        <div className="grid grid-cols-1 gap-12 md:grid-cols-12">
+          <div className="md:col-span-5">
+            <Link href="/" className="inline-flex items-center gap-2 font-semibold text-foreground">
+              <span className="grid h-8 w-8 place-items-center rounded-lg border border-border bg-card">
+                <CommandIcon className="h-4 w-4 text-[#5E6AD2]" />
+              </span>
+              <span className="text-base tracking-tight">RankLens</span>
+            </Link>
+            <p className="mt-4 max-w-xs text-xs leading-relaxed text-muted-foreground">
+              SEO and AI visibility intelligence built on transparent DOM, Lighthouse, and answer-engine citation signals.
             </p>
           </div>
-          <p className="text-[10px] text-muted-foreground/70">
-            3D laptop model “Laptop” by Poly by Google —{" "}
-            <a
-              href="https://creativecommons.org/licenses/by/3.0/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline transition-colors hover:text-foreground"
-            >
-              CC BY 3.0
-            </a>
-          </p>
+
+          <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 md:col-span-7">
+            {FOOTER_COLUMNS.map((col) => (
+              <div key={col.heading}>
+                <div className="text-xs font-semibold text-foreground">{col.heading}</div>
+                <ul className="mt-4 space-y-3 text-xs text-muted-foreground">
+                  {col.links.map((l) => (
+                    <li key={l.label}>
+                      {l.anchor ? (
+                        <a href={l.href} className="transition-colors hover:text-foreground">
+                          {l.label}
+                        </a>
+                      ) : (
+                        <Link href={l.href} className="transition-colors hover:text-foreground">
+                          {l.label}
+                        </Link>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
         </div>
-        <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs">
-          <a href="#about" className="flex items-center gap-1.5 transition-colors hover:text-foreground">
-            <Users className="h-3.5 w-3.5" /> About
-          </a>
-          <a
-            href="mailto:contact@ranklens.app"
-            className="flex items-center gap-1.5 transition-colors hover:text-foreground"
-          >
-            <Mail className="h-3.5 w-3.5" /> Contact
-          </a>
-          <Link href="/dashboard" className="flex items-center gap-1.5 transition-colors hover:text-foreground">
-            <Globe className="h-3.5 w-3.5" /> Dashboard
-          </Link>
-          <Link href="/analyzer" className="flex items-center gap-1.5 transition-colors hover:text-foreground">
-            <FileText className="h-3.5 w-3.5" /> Analyzer
-          </Link>
-          <Link href="/keywords" className="flex items-center gap-1.5 transition-colors hover:text-foreground">
-            <GitBranch className="h-3.5 w-3.5" /> Keywords
-          </Link>
+
+        <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-border/60 pt-8 text-xs text-muted-foreground sm:flex-row">
+          <span>© 2026 RankLens. All rights reserved.</span>
+          <span>100% free core analysis · History stored privately in your browser</span>
         </div>
       </div>
     </footer>
