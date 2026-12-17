@@ -86,3 +86,33 @@ export async function approvePayment(id: string): Promise<{ success: boolean }> 
 export async function declinePayment(id: string): Promise<{ success: boolean }> {
   return customFetch(`/api/admin/payments/${id}/decline`, { method: "POST" });
 }
+
+export interface AdminFeedbackItem {
+  id: string;
+  user_id: string | null;
+  user_email?: string | null;
+  name: string;
+  role: string;
+  liked: string;
+  improve: string;
+  rating: number;
+  tags: string[];
+  status: "published" | "hidden";
+  created_at: string;
+}
+
+export async function getAdminFeedback(limit = 100): Promise<{ feedback: AdminFeedbackItem[]; total: number }> {
+  return customFetch(`/api/admin/feedback?limit=${limit}`);
+}
+
+export async function updateAdminFeedbackStatus(id: string, status: "published" | "hidden"): Promise<{ success: boolean; status: string }> {
+  return customFetch(`/api/admin/feedback/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ status }),
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+export async function deleteAdminFeedback(id: string): Promise<{ success: boolean }> {
+  return customFetch(`/api/admin/feedback/${id}`, { method: "DELETE" });
+}

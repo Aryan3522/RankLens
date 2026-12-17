@@ -10,6 +10,8 @@ const envSchema = z.object({
   LLM_MODEL: z.string().default("claude-haiku-4-5"),
   ALLOW_LOCAL_URLS: z.string().optional(),
   DATABASE_PATH: z.string().default("./data/ranklens.db"),
+  DATABASE_URL: z.string().optional(),
+  REDIS_URL: z.string().optional(),
   JWT_SECRET: z.string().default("ranklens-jwt-secret-change-in-production"),
   RAZORPAY_KEY_ID: z.string().optional(),
   RAZORPAY_KEY_SECRET: z.string().optional(),

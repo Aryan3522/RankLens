@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import {
   ShieldCheck, Users, CreditCard, TrendingUp, DollarSign, CheckCircle,
-  XCircle, Clock, Search, ArrowUpRight, RefreshCw, Bell, BellDot
+  XCircle, Clock, Search, ArrowUpRight, RefreshCw, Bell, BellDot, MessageSquare, Eye, EyeOff, Trash2
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,10 +11,11 @@ import { toast } from "sonner";
 import {
   getAdminPayments, getAdminStats, getAdminUsers,
   getAdminSubscriptions, approvePayment, declinePayment,
-  type Payment, type PaymentStats, type Subscription
+  getAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback,
+  type Payment, type PaymentStats, type Subscription, type AdminFeedbackItem
 } from "@/api/payments";
 
-type Tab = "payments" | "subscriptions" | "users";
+type Tab = "payments" | "subscriptions" | "users" | "feedback";
 
 export default function AdminDashboard() {
   const [tab, setTab] = useState<Tab>("payments");
@@ -22,6 +23,7 @@ export default function AdminDashboard() {
   const [payments, setPayments] = useState<Payment[]>([]);
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [users, setUsers] = useState<any[]>([]);
+  const [feedback, setFeedback] = useState<AdminFeedbackItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [approving, setApproving] = useState<string | null>(null);
   const [declining, setDeclining] = useState<string | null>(null);
@@ -33,16 +35,18 @@ export default function AdminDashboard() {
   const fetchData = async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const [statsData, pays, subs, usrs] = await Promise.all([
+      const [statsData, pays, subs, usrs, fb] = await Promise.all([
         getAdminStats(),
         getAdminPayments(),
         getAdminSubscriptions(),
         getAdminUsers(),
+        getAdminFeedback().catch(() => ({ feedback: [], total: 0 })),
       ]);
       setStats(statsData);
       setPayments(pays.payments);
       setSubscriptions(subs.subscriptions);
       setUsers(usrs.users);
+      setFeedback(fb.feedback);
       setLastRefreshed(new Date());
 
       const newPending = pays.payments.filter(p => p.status === "completed" && !p.admin_approved).length;
@@ -91,6 +95,28 @@ export default function AdminDashboard() {
       toast.error(err.message || "Failed to approve");
     } finally {
       setApproving(null);
+    }
+  };
+
+  const handleToggleFeedback = async (item: AdminFeedbackItem) => {
+    const nextStatus = item.status === "published" ? "hidden" : "published";
+    try {
+      await updateAdminFeedbackStatus(item.id, nextStatus);
+      setFeedback((prev) => prev.map((f) => (f.id === item.id ? { ...f, status: nextStatus } : f)));
+      toast.success(`Feedback ${nextStatus}`);
+    } catch (err: any) {
+      toast.error(err.message || "Failed to update feedback");
+    }
+  };
+
+  const handleDeleteFeedback = async (id: string) => {
+    if (!confirm("Delete this feedback entry permanently?")) return;
+    try {
+      await deleteAdminFeedback(id);
+      setFeedback((prev) => prev.filter((f) => f.id !== id));
+      toast.success("Feedback deleted");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to delete feedback");
     }
   };
 
@@ -179,6 +205,7 @@ export default function AdminDashboard() {
           { key: "payments" as Tab, label: "Payments" },
           { key: "subscriptions" as Tab, label: "Subscriptions" },
           { key: "users" as Tab, label: "Users" },
+          { key: "feedback" as Tab, label: `Feedback (${feedback.length})` },
         ]).map(({ key, label }) => (
           <button
             key={key}
@@ -375,6 +402,101 @@ export default function AdminDashboard() {
                     </td>
                   </tr>
                 ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {tab === "feedback" && (
+        <div className="overflow-hidden rounded-xl border border-white/5 bg-white/[0.02]">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-white/5 text-left text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  <th className="p-4">Author</th>
+                  <th className="p-4">Rating</th>
+                  <th className="p-4">Liked / Improve</th>
+                  <th className="p-4">Status</th>
+                  <th className="p-4">Date</th>
+                  <th className="p-4">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {feedback.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="p-8 text-center text-muted-foreground">
+                      No community feedback submitted yet
+                    </td>
+                  </tr>
+                ) : (
+                  feedback.map((f) => (
+                    <tr key={f.id} className="border-b border-white/5 align-top transition-colors hover:bg-white/[0.02]">
+                      <td className="p-4">
+                        <p className="font-medium text-foreground">{f.name}</p>
+                        <p className="text-xs text-muted-foreground">{f.role}</p>
+                        {f.user_email && (
+                          <p className="mt-1 font-mono text-[10px] text-cyan-400">{f.user_email}</p>
+                        )}
+                      </td>
+                      <td className="p-4 font-mono text-amber-400">{f.rating}/5</td>
+                      <td className="p-4 max-w-md space-y-2 text-xs">
+                        {f.liked && (
+                          <p className="text-foreground">
+                            <span className="mr-2 font-bold text-emerald-400">Liked:</span>
+                            {f.liked}
+                          </p>
+                        )}
+                        {f.improve && (
+                          <p className="text-muted-foreground">
+                            <span className="mr-2 font-bold text-amber-400">Improve:</span>
+                            {f.improve}
+                          </p>
+                        )}
+                      </td>
+                      <td className="p-4">
+                        <Badge
+                          variant="outline"
+                          className={`uppercase text-[10px] ${
+                            f.status === "published"
+                              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+                              : "border-amber-500/30 bg-amber-500/10 text-amber-400"
+                          }`}
+                        >
+                          {f.status}
+                        </Badge>
+                      </td>
+                      <td className="p-4 text-xs text-muted-foreground">
+                        {new Date(f.created_at).toLocaleDateString()}
+                      </td>
+                      <td className="p-4">
+                        <div className="flex gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleToggleFeedback(f)}
+                            className="gap-1 text-[10px] font-bold uppercase"
+                          >
+                            {f.status === "published" ? (
+                              <><EyeOff className="h-3 w-3" /> Hide</>
+                            ) : (
+                              <><Eye className="h-3 w-3" /> Publish</>
+                            )}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            onClick={() => handleDeleteFeedback(f.id)}
+                            className="text-[10px]"
+                            aria-label="Delete feedback"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>

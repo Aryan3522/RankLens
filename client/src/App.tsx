@@ -6,14 +6,18 @@ import AppLayout from "@/components/app-layout";
 import { lazy, Suspense } from "react";
 import { Loader2 } from "lucide-react";
 import { useSmoothScroll } from "@/lib/useSmoothScroll";
+import { setAuthTokenGetter } from "@/api/custom-fetch";
+import { getStoredToken } from "@/api/auth";
 
-// Critical pages - direct imports
+setAuthTokenGetter(() => getStoredToken());
+
+// Critical pages - direct import for fast initial landing paint
 import MarketingHome from "@/pages/marketing-home";
-import Analyzer from "@/pages/analyzer";
-import Login from "@/pages/login";
-import Pricing from "@/pages/pricing";
 
-// Secondary pages - lazy loaded
+// App & secondary routes - lazy loaded so the marketing bundle stays lean
+const Analyzer = lazy(() => import("@/pages/analyzer"));
+const Login = lazy(() => import("@/pages/login"));
+const Pricing = lazy(() => import("@/pages/pricing"));
 const Dashboard = lazy(() => import("@/pages/dashboard"));
 const Projects = lazy(() => import("@/pages/projects"));
 const ProjectDetail = lazy(() => import("@/pages/project-detail"));
@@ -24,6 +28,7 @@ const Indexing = lazy(() => import("@/pages/indexing"));
 const AdminDashboard = lazy(() => import("@/pages/admin"));
 const Profile = lazy(() => import("@/pages/profile"));
 const Settings = lazy(() => import("@/pages/settings"));
+const SharedReport = lazy(() => import("@/pages/shared-report"));
 const NotFound = lazy(() => import("@/pages/not-found"));
 
 // Agentation — visual feedback tool for AI coding agents. Dev + localhost ONLY:
@@ -109,6 +114,10 @@ function AppRouter() {
         
         <Route path="/settings">
           <AppLayout><Settings /></AppLayout>
+        </Route>
+
+        <Route path="/r/:token">
+          {(params) => <SharedReport token={String(params.token)} />}
         </Route>
 
         <Route component={NotFound} />

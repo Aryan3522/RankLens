@@ -130,30 +130,29 @@ export const PRICING_CURRENCY = "₹";
 export const PRICING_TIERS: PricingTier[] = [
   {
     name: "Free",
-    tagline: "Everything you need to start ranking inside AI.",
+    tagline: "Try a full SEO & AI visibility audit with zero sign-up.",
     monthly: 0,
     annual: 0,
-    highlight: "Data saved on this device",
+    highlight: "1 website analysis every 24 hours",
     features: [
-      "Unlimited website analyses",
+      "1 website analysis per 24 hours (guest or free account)",
       "Full SEO + AI-visibility report",
       "12-signal AI scoring with explanations",
       "Prioritized action plan",
       "History stored on this device only",
-      "60-second wait between analyses",
+      "24-hour automatic counter reset",
     ],
     cta: "Start free",
   },
   {
     name: "Pro",
-    tagline: "Cloud-synced analysis for people who optimize everywhere.",
+    tagline: "Unlimited daily audits and cloud sync for growing sites.",
     monthly: 49,
     annual: 39,
-    highlight: "Cloud sync across all your devices",
+    highlight: "Unlimited daily website analyses",
     features: [
-      "Everything in Free",
+      "Unlimited website analyses (no 24h cap)",
       "Cloud account — your data syncs across every device",
-      "Faster 50-second cooldown between analyses",
       "Competitor gap analysis",
       "Scheduled re-audits & score-change alerts",
       "Bulk URL analysis (up to 50 at once)",
@@ -165,8 +164,8 @@ export const PRICING_TIERS: PricingTier[] = [
   {
     name: "Enterprise",
     tagline: "Instant analysis, API access, and team workspaces.",
-    monthly: 99,
-    annual: 89,
+    monthly: 199,
+    annual: 179,
     highlight: "Instant analyses — no cooldown",
     features: [
       "Everything in Pro",
@@ -184,7 +183,7 @@ export const PRICING_TIERS: PricingTier[] = [
 export const FAQS = [
   { q: "What is AI visibility?", a: "Traditional SEO gets you ranked on Google. AI visibility measures how well your content can be discovered, understood, and cited by AI answer engines like ChatGPT, Gemini, Claude, and Perplexity — increasingly where your audience starts." },
   { q: "How is AI visibility different from traditional SEO?", a: "SEO optimizes for a ranked list of blue links. AI visibility optimizes for being the answer an engine generates and cites. That means clean structure, extractable facts, strong entities, and trust signals — not just keywords and backlinks. RankLens measures both so you don't have to trade one for the other." },
-  { q: "Is RankLens really free?", a: "Yes. Every website analysis, every report, every recommendation is free. No paywalls on core analysis, no locked features. Your analysis history stays private in your own browser. (Optional Pro and Enterprise plans add team and API features on top — they never lock the core audit.)" },
+  { q: "Is RankLens really free?", a: "Yes. Free accounts and guest visitors can run 1 full website SEO and AI-visibility analysis every 24 hours with zero paywalls on the report or action plan. Need unlimited daily audits, cloud sync, or team workspaces? Pro and Enterprise plans unlock unlimited runs." },
   { q: "Do I need an account to use RankLens?", a: "No. You can run a full analysis with no sign-up and no login. An account is only needed if you want optional Pro features like cloud sync across devices, scheduled re-audits, or team workspaces." },
   { q: "What can I analyze?", a: "Any public website, landing page, blog post, or product page. Paste a URL and get a full SEO + AI-visibility report in seconds. (YouTube and Instagram analysis are coming soon.)" },
   { q: "Which AI engines does RankLens cover?", a: "We assess readiness for the major answer engines — ChatGPT, Gemini, Claude, Perplexity, Copilot, and Grok — scoring each on how easily it can find, understand, and cite your content." },

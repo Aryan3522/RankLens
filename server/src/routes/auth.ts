@@ -74,4 +74,14 @@ router.get("/me", requireAuth, async (req, res) => {
   res.json(user);
 });
 
+router.post("/refresh", requireAuth, async (req, res) => {
+  const user = getUserById(req.user!.sub);
+  if (!user) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+  const token = signToken({ sub: user.id, email: user.email, role: user.role, plan: user.plan });
+  res.json({ token, user });
+});
+
 export default router;

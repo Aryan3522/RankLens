@@ -19,17 +19,17 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { useState, useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { Lazy3D } from "@/components/three/Lazy3D";
 import { CommandPalette } from "@/components/marketing/CommandPalette";
-import { isAdmin, clearToken, isAuthenticated, getCurrentUserFromToken } from "@/api/auth";
+import { isAdmin, clearToken, isAuthenticated, getCurrentUserFromToken, hasUnlimitedPlanAccess } from "@/api/auth";
 import { setAuthTokenGetter } from "@/api/custom-fetch";
+import { syncCloudWorkspace } from "@/hooks/useLocalApi";
 
 function useNavItems() {
   const user = getCurrentUserFromToken();
-  const plan = user?.plan || "free";
-  const role = user?.role || "user";
   const items = [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/projects", label: "Projects", icon: FolderOpen },
@@ -38,7 +38,7 @@ function useNavItems() {
     { href: "/reports", label: "Reports", icon: FileText },
     { href: "/pricing", label: "Pricing", icon: CreditCard },
   ];
-  if (plan === "pro" || plan === "enterprise" || role === "admin") {
+  if (hasUnlimitedPlanAccess(user)) {
     items.splice(3, 0, { href: "/indexing", label: "Indexing", icon: Globe });
   }
   return items;
@@ -48,10 +48,17 @@ const ambientLoader = () => import("@/components/three/scenes/AmbientField");
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
+  const queryClient = useQueryClient();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const navItems = useNavItems();
+
+  useEffect(() => {
+    if (isAuthenticated()) {
+      syncCloudWorkspace(queryClient).catch(() => {});
+    }
+  }, [queryClient]);
 
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {

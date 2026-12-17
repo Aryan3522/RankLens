@@ -1,9 +1,12 @@
 import { useState, useEffect } from "react";
-import { useLocation } from "wouter";
-import { User, Mail, AtSign, Crown, Calendar, ShieldCheck } from "lucide-react";
+import { useLocation, Link } from "wouter";
+import { User, Mail, AtSign, Crown, Calendar, ShieldCheck, Cloud, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getMe, isAuthenticated, type User as UserType } from "@/api/auth";
+import { getLastCloudSyncAt, isCloudSyncEligible, useSyncWorkspace } from "@/hooks/useLocalApi";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 const planColors: Record<string, string> = {
@@ -15,12 +18,32 @@ const planColors: Record<string, string> = {
 export default function Profile() {
   const [user, setUser] = useState<UserType | null>(null);
   const [loading, setLoading] = useState(true);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(() => getLastCloudSyncAt());
+  const syncWorkspace = useSyncWorkspace();
   const [, navigate] = useLocation();
 
   useEffect(() => {
     if (!isAuthenticated()) { navigate("/login"); return; }
     getMe().then(setUser).catch(() => navigate("/login")).finally(() => setLoading(false));
   }, []);
+
+  const handleManualSync = () => {
+    syncWorkspace.mutate(undefined, {
+      onSuccess: (res) => {
+        if (res.syncedAt) setLastSyncedAt(res.syncedAt);
+        if (!res.syncEnabled) {
+          toast.info("Cloud sync is included in Pro & Enterprise plans.");
+          return;
+        }
+        toast.success("Workspace synced", {
+          description: `Uploaded ${res.pushedProjects} projects / ${res.pushedAnalyses} scans, pulled ${res.pulledProjects} projects / ${res.pulledAnalyses} scans.`,
+        });
+      },
+      onError: (err) => {
+        toast.error(err.message || "Cloud sync failed");
+      },
+    });
+  };
 
   if (loading) {
     return (
@@ -90,6 +113,45 @@ export default function Profile() {
               <p className="text-sm font-medium text-foreground capitalize">{user.role}</p>
             </div>
           </div>
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-white/5 bg-white/[0.02] p-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-4">
+            <Cloud className="mt-1 h-5 w-5 text-cyan-400 shrink-0" />
+            <div>
+              <h2 className="text-base font-bold tracking-tight text-foreground">Cloud Workspace Sync</h2>
+              {isCloudSyncEligible(user.plan, user.role, user.email) ? (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Active on your <span className="font-semibold uppercase text-cyan-400">{user.plan}</span> plan. Projects and completed scans sync automatically across devices.
+                  {lastSyncedAt && (
+                    <span className="block mt-1">Last synced: {new Date(lastSyncedAt).toLocaleString()}</span>
+                  )}
+                </p>
+              ) : (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Upgrade to Pro to back up projects and analysis history to your account across devices.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {isCloudSyncEligible(user.plan, user.role, user.email) ? (
+            <Button
+              variant="outline"
+              onClick={handleManualSync}
+              disabled={syncWorkspace.isPending}
+              className="gap-2 shrink-0"
+            >
+              <RefreshCw className={`h-4 w-4 ${syncWorkspace.isPending ? "animate-spin" : ""}`} />
+              {syncWorkspace.isPending ? "Syncing..." : "Sync Now"}
+            </Button>
+          ) : (
+            <Link href="/pricing">
+              <Button size="sm" className="shrink-0">Upgrade to Pro</Button>
+            </Link>
+          )}
         </div>
       </div>
     </div>

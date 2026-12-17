@@ -172,18 +172,23 @@ export async function submitUrl(url: string, platform: string, googleCreds?: any
         return submitToGoogle(url, googleCreds);
       }
       return { success: false, message: "Google submission requires service account key", platform: "google" };
-    case "all":
-      const results = await Promise.all([
+    case "all": {
+      const tasks: Promise<IndexNowResult>[] = [
         submitToBing(url, host),
         submitToYandex(url, host),
         submitToIndexNow(url, host),
-      ]);
+      ];
+      if (googleCreds) {
+        tasks.push(submitToGoogle(url, googleCreds));
+      }
+      const results = await Promise.all(tasks);
       return {
         success: results.some((r) => r.success),
         message: results.map((r) => `${r.platform}: ${r.success ? "ok" : "fail"} (${r.message})`).join("; "),
         platform: "all",
         submissions: results,
       };
+    }
     default:
       return submitToBing(url, host);
   }

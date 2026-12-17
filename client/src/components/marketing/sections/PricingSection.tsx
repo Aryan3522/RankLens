@@ -1,113 +1,136 @@
 import { useState } from "react";
 import { Link } from "wouter";
 import { motion } from "framer-motion";
-import { Check, Sparkles } from "lucide-react";
+import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { fadeUp, staggerContainer } from "@/lib/motion";
 import { PRICING_CURRENCY, PRICING_TIERS } from "../data";
 
-/** Pricing with an animated monthly/annual toggle. Free tier stays unlocked. */
+/**
+ * Clean, transparent pricing section synced with `/pricing`.
+ * Free tier launches the analyzer directly; paid tiers route to `/pricing` checkout.
+ */
 export function PricingSection() {
   const [annual, setAnnual] = useState(true);
 
   return (
-    <section id="pricing" className="cv-auto border-y border-white/5 bg-white/[0.015] px-4 py-24">
-      <div className="w-full">
-        <div className="mb-10 text-center">
-          <span className="text-xs font-bold uppercase tracking-widest text-primary">Pricing</span>
-          <h2 className="mt-3 text-3xl font-black tracking-tighter md:text-5xl">
-            Core analysis is free, forever
-          </h2>
-          <p className="mx-auto mt-4 max-w-2xl text-muted-foreground">
-            Every website audit, score, and recommendation is free. Paid plans add team and API features on top —
-            they never lock the core analysis.
-          </p>
+    <section id="pricing" className="cv-auto border-t border-border/70 py-24 lg:py-32">
+      <div className="mx-auto max-w-[1280px] px-6 sm:px-8 lg:px-12">
+        <div className="mb-14 flex flex-col justify-between gap-6 md:flex-row md:items-end">
+          <div className="max-w-xl">
+            <span className="font-mono text-xs font-medium text-[#5E6AD2]">Pricing plans</span>
+            <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl lg:text-5xl">
+              Simple, reasonable plans for every stage
+            </h2>
+            <p className="mt-4 text-base leading-relaxed text-muted-foreground">
+              Every core SEO and AI visibility analysis is free forever. Upgrade only when you want cloud sync, faster runs, or team automation.
+            </p>
+          </div>
 
-          {/* billing toggle */}
-          <div className="mt-8 inline-flex items-center gap-3 rounded-full border border-white/10 bg-white/5 p-1 text-sm font-semibold backdrop-blur-md">
+          <div className="inline-flex w-fit items-center gap-1 rounded-lg border border-border/80 bg-muted/40 p-1 text-xs font-medium">
             <button
               type="button"
               onClick={() => setAnnual(false)}
-              className={cn("relative rounded-full px-4 py-1.5 transition-colors", !annual && "text-background")}
+              className={cn(
+                "relative rounded-md px-4 py-2 transition-colors",
+                !annual ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+              )}
             >
               {!annual && (
-                <motion.span layoutId="billing-pill" className="absolute inset-0 rounded-full bg-primary" />
+                <motion.span
+                  layoutId="mkt-billing-pill"
+                  transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                  className="absolute inset-0 -z-10 rounded-md border border-border/80 bg-background shadow-sm"
+                />
               )}
-              <span className="relative z-10">Monthly</span>
+              Monthly
             </button>
             <button
               type="button"
               onClick={() => setAnnual(true)}
-              className={cn("relative rounded-full px-4 py-1.5 transition-colors", annual && "text-background")}
+              className={cn(
+                "relative rounded-md px-4 py-2 transition-colors",
+                annual ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+              )}
             >
               {annual && (
-                <motion.span layoutId="billing-pill" className="absolute inset-0 rounded-full bg-primary" />
+                <motion.span
+                  layoutId="mkt-billing-pill"
+                  transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                  className="absolute inset-0 -z-10 rounded-md border border-border/80 bg-background shadow-sm"
+                />
               )}
-              <span className="relative z-10">
-                Annual <span className="text-emerald-400">save up to 20%</span>
+              <span className="flex items-center gap-2">
+                Annual <span className="font-mono text-[11px] text-[#10B981]">Save up to 20%</span>
               </span>
             </button>
           </div>
         </div>
 
         <motion.div
-          variants={staggerContainer(0.1)}
+          variants={staggerContainer(0.06)}
           initial="hidden"
           whileInView="show"
           viewport={{ once: true, margin: "-10%" }}
-          className="grid grid-cols-1 gap-5 lg:grid-cols-3"
+          className="grid grid-cols-1 gap-6 lg:grid-cols-3"
         >
           {PRICING_TIERS.map((tier) => {
             const price = annual ? tier.annual : tier.monthly;
+            const href = price === 0 ? "/analyzer" : "/pricing";
+            const ctaLabel =
+              price === 0 ? "Start free audit" : tier.name === "Pro" ? "Upgrade to Pro" : "Choose Enterprise plan";
             return (
               <motion.div
                 key={tier.name}
-                variants={fadeUp(0, 28)}
+                variants={fadeUp(0, 16)}
                 className={cn(
-                  "relative flex flex-col rounded-3xl p-7",
-                  tier.highlighted
-                    ? "skeu ring-2 ring-primary/40"
-                    : "skeu",
+                  "mkt-card relative flex flex-col rounded-2xl p-8",
+                  tier.highlighted && "border-[#5E6AD2]/60 ring-1 ring-[#5E6AD2]/30",
                 )}
               >
-                {tier.highlighted && (
-                  <span className="absolute -top-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-gradient-to-r from-primary to-secondary px-3 py-1 text-[11px] font-black uppercase tracking-wider text-background">
-                    <Sparkles className="h-3 w-3" /> Most popular
-                  </span>
-                )}
-                <h3 className="text-lg font-black tracking-tight">{tier.name}</h3>
-                <p className="mt-1 min-h-10 text-sm text-muted-foreground">{tier.tagline}</p>
-                <div className="mt-4 flex items-end gap-1.5">
-                  <span className="text-5xl font-black tracking-tighter">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-lg font-semibold tracking-tight">{tier.name} Tier Plan</h3>
+                  {tier.highlighted && (
+                    <span className="rounded-full bg-[#5E6AD2]/15 px-3 py-1 font-mono text-[10px] font-semibold uppercase text-[#5E6AD2]">
+                      Best value
+                    </span>
+                  )}
+                </div>
+
+                <p className="mt-2 min-h-10 text-sm leading-relaxed text-muted-foreground">{tier.tagline}</p>
+
+                <div className="mt-6 flex items-baseline gap-2 border-b border-border/70 pb-6">
+                  <span className="text-4xl font-semibold tracking-tight tabular-nums sm:text-5xl">
                     {PRICING_CURRENCY}
                     {price}
                   </span>
-                  <span className="pb-2 text-sm text-muted-foreground">
+                  <span className="text-xs text-muted-foreground">
                     {price === 0 ? "/ forever" : annual ? "/ mo, billed yearly" : "/ mo"}
                   </span>
                 </div>
-                <div className="skeu-inset mt-4 flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-primary">
-                  <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                  {tier.highlight}
-                </div>
 
-                <ul className="mt-6 flex-1 space-y-3 text-sm">
+                <div className="mt-6 text-xs font-medium text-[#5E6AD2]">{tier.highlight}</div>
+
+                <ul className="mt-4 flex-1 space-y-3 text-sm">
                   {tier.features.map((f) => (
-                    <li key={f} className="flex items-start gap-2.5">
-                      <Check className="mt-1 h-4 w-4 shrink-0 text-primary" />
+                    <li key={f} className="flex items-start gap-3">
+                      <Check className="mt-1 h-4 w-4 shrink-0 text-[#10B981]" />
                       <span className="text-muted-foreground">{f}</span>
                     </li>
                   ))}
                 </ul>
 
-                <Link href="/analyzer" className="mt-7">
+                <Link href={href} className="mt-8">
                   <Button
                     variant={tier.highlighted ? "default" : "outline"}
-                    className="w-full font-bold"
+                    className={cn(
+                      "w-full rounded-lg font-semibold",
+                      tier.highlighted && "bg-foreground text-background hover:opacity-90",
+                    )}
                     size="lg"
                   >
-                    {tier.cta}
+                    {ctaLabel}
                   </Button>
                 </Link>
               </motion.div>

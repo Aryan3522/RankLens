@@ -1,4 +1,4 @@
-import { BookOpen, CalendarClock, Check, ChevronRight, ExternalLink, Users } from "lucide-react";
+import { BookOpen, CalendarClock, Check, ChevronRight, ExternalLink } from "lucide-react";
 import { FaqExplorer } from "../FaqExplorer";
 import {
   FAQS,
@@ -11,50 +11,42 @@ import {
 } from "../data";
 
 /**
- * About / E-E-A-T credibility block + FAQ accordion. Carries the authorship,
- * freshness, and authoritative-sources signals AI answer engines reward, plus
- * the visible Q&A that backs the FAQPage JSON-LD injected by the page.
- *
- * Both sections are full-bleed and fill the viewport (min-h-screen, vertically
- * centred). There's no fixed max-width container — the content fans out into
- * columns so it scales with the screen instead of sitting in a narrow rail.
+ * Clean editorial E-E-A-T credibility block + Stripe/Linear-style FAQ list.
  */
 export function AboutFaqSection() {
   return (
     <>
-      {/* About / E-E-A-T */}
-      <section
-        id="about"
-        className="cv-auto flex min-h-screen flex-col justify-center border-t border-white/5 bg-white/[0.015] px-6 py-24 md:px-12 lg:px-20 2xl:px-32"
-      >
-        <div className="w-full">
-          <div className="mb-3 flex items-center gap-2">
-            <Users className="h-5 w-5 text-primary" />
-            <span className="text-xs font-bold uppercase tracking-widest text-primary">About RankLens</span>
-          </div>
-          <h2 className="mb-5 text-4xl font-black tracking-tighter md:text-5xl lg:text-6xl">Who's behind RankLens</h2>
-          <p className="byline mb-4 max-w-4xl text-lg leading-relaxed text-muted-foreground">
-            <strong className="font-semibold text-foreground">RankLens</strong> is built by an independent team of
-            <strong className="font-semibold text-foreground"> SEO and AI-search researchers</strong> — every score is
-            evidence-based and explained, never guessed.
-          </p>
-          <p className="mb-14 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground/80">
-            <CalendarClock className="h-3.5 w-3.5 text-primary/70" />
-            Published <time dateTime={PUBLISHED_ISO}>{PUBLISHED_LABEL}</time>
-            <span className="text-muted-foreground/40">·</span>
-            Last updated <time dateTime={UPDATED_ISO}>{UPDATED_LABEL}</time>
-          </p>
+      <section id="about" className="cv-auto border-t border-border/70 py-24 lg:py-32">
+        <div className="mx-auto max-w-[1280px] px-6 sm:px-8 lg:px-12">
+          <div className="flex flex-col justify-between gap-6 border-b border-border/70 pb-10 md:flex-row md:items-end">
+            <div className="max-w-2xl">
+              <span className="font-mono text-xs font-medium text-[#5E6AD2]">Methodology</span>
+              <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl lg:text-5xl">
+                Built on transparent signals
+              </h2>
+              <p className="byline mt-4 text-base leading-relaxed text-muted-foreground">
+                <strong className="font-semibold text-foreground">RankLens</strong> is maintained by SEO and AI-search researchers — every score traces back to a concrete DOM, Lighthouse, or schema signal.
+              </p>
+            </div>
 
-          {/* Two evidence columns — fan out to use the full width on desktop. */}
-          <div className="grid gap-12 lg:grid-cols-2 lg:gap-20">
+            <p className="flex shrink-0 items-center gap-2 font-mono text-xs text-muted-foreground">
+              <CalendarClock className="h-3.5 w-3.5 text-[#5E6AD2]" />
+              <span>
+                Published <time dateTime={PUBLISHED_ISO}>{PUBLISHED_LABEL}</time> · Updated{" "}
+                <time dateTime={UPDATED_ISO}>{UPDATED_LABEL}</time>
+              </span>
+            </p>
+          </div>
+
+          <div className="mt-12 grid gap-12 lg:grid-cols-2">
             <div>
-              <h3 className="mb-4 flex items-center gap-2 text-lg font-bold tracking-tight">
-                <Check className="h-5 w-5 text-emerald-400" /> What every analysis measures
+              <h3 className="flex items-center gap-2 text-base font-semibold tracking-tight">
+                <Check className="h-4 w-4 text-[#10B981]" /> What every analysis measures
               </h3>
-              <ul className="space-y-3 text-base text-muted-foreground">
+              <ul className="mt-6 divide-y divide-border/60 text-sm text-muted-foreground">
                 {WHAT_WE_MEASURE.map((item) => (
-                  <li key={item} className="flex items-start gap-2.5">
-                    <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-primary/70" />
+                  <li key={item} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                    <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-[#5E6AD2]" />
                     <span>{item}</span>
                   </li>
                 ))}
@@ -62,18 +54,18 @@ export function AboutFaqSection() {
             </div>
 
             <div>
-              <h3 className="mb-4 flex items-center gap-2 text-lg font-bold tracking-tight">
-                <BookOpen className="h-5 w-5 text-primary" /> Sources &amp; standards we build on
+              <h3 className="flex items-center gap-2 text-base font-semibold tracking-tight">
+                <BookOpen className="h-4 w-4 text-[#5E6AD2]" /> Sources &amp; standards we build on
               </h3>
-              <ul className="space-y-3 text-base">
+              <ul className="mt-6 divide-y divide-border/60 text-sm">
                 {SOURCES.map((s) => (
-                  <li key={s.href} className="flex items-start gap-2.5">
-                    <ExternalLink className="mt-1 h-4 w-4 shrink-0 text-primary/70" />
+                  <li key={s.href} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                    <ExternalLink className="mt-1 h-4 w-4 shrink-0 text-[#5E6AD2]" />
                     <a
                       href={s.href}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-muted-foreground underline decoration-white/20 underline-offset-4 transition-colors hover:text-foreground hover:decoration-primary/60"
+                      className="text-muted-foreground underline decoration-border underline-offset-4 transition-colors hover:text-foreground hover:decoration-foreground"
                     >
                       {s.label}
                     </a>
@@ -85,15 +77,23 @@ export function AboutFaqSection() {
         </div>
       </section>
 
-      {/* FAQ */}
-      <section
-        id="faq"
-        className="cv-auto flex min-h-screen flex-col justify-center border-t border-white/5 px-6 py-24 md:px-12 lg:px-20 2xl:px-32"
-      >
-        <h2 className="mb-12 text-center text-4xl font-black tracking-tighter md:text-5xl lg:text-6xl">
-          Questions, answered
-        </h2>
-        <FaqExplorer faqs={FAQS} />
+      <section id="faq" className="cv-auto border-t border-border/70 py-24 lg:py-32">
+        <div className="mx-auto max-w-[1280px] px-6 sm:px-8 lg:px-12">
+          <div className="grid gap-12 lg:grid-cols-12">
+            <div className="lg:col-span-4">
+              <span className="font-mono text-xs font-medium text-[#5E6AD2]">FAQ</span>
+              <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+                Frequently asked questions about RankLens
+              </h2>
+              <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
+                Everything you need to know about how RankLens evaluates Google search rankings, AI answer engine visibility, and browser-private storage.
+              </p>
+            </div>
+            <div className="lg:col-span-8">
+              <FaqExplorer faqs={FAQS} />
+            </div>
+          </div>
+        </div>
       </section>
     </>
   );

@@ -1,60 +1,69 @@
-import { useRef } from "react";
 import { motion } from "framer-motion";
-import { Search, Zap } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { ArrowRight, CheckCircle2, Search } from "lucide-react";
 import { fadeUp } from "@/lib/motion";
+import { TRUST_INDICATORS } from "../data";
 import { useAnalyze } from "../useAnalyze";
 
-/** Conversion-focused closer with a pointer-tracked spotlight backdrop. */
+/** Clean, centered Linear/Stripe closing call-to-action. */
 export function FinalCTASection() {
   const { url, setUrl, analyze, isPending } = useAnalyze();
-  const ref = useRef<HTMLDivElement>(null);
-
-  const onMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = ref.current?.getBoundingClientRect();
-    if (!rect) return;
-    ref.current!.style.setProperty("--mouse-x", `${e.clientX - rect.left}px`);
-    ref.current!.style.setProperty("--mouse-y", `${e.clientY - rect.top}px`);
-  };
 
   return (
-    <section className="px-4 py-24 md:py-32">
-      <motion.div
-        ref={ref}
-        onMouseMove={onMouseMove}
-        variants={fadeUp()}
-        initial="hidden"
-        whileInView="show"
-        viewport={{ once: true }}
-        className="spotlight-bg aurora-bg relative w-full overflow-hidden rounded-[2rem] border border-white/10 bg-card/40 p-10 text-center backdrop-blur-xl md:p-16"
-      >
-        <h2 className="text-3xl font-black tracking-tighter md:text-5xl">See how AI sees your site</h2>
-        <p className="mx-auto mt-4 max-w-xl text-muted-foreground">
-          Run your first analysis now — no account, no cost. Results in seconds.
-        </p>
+    <section className="border-t border-border/70 py-24 lg:py-32">
+      <div className="mx-auto max-w-[1280px] px-6 sm:px-8 lg:px-12">
+        <motion.div
+          variants={fadeUp()}
+          initial="hidden"
+          whileInView="show"
+          viewport={{ once: true }}
+          className="mkt-card rounded-2xl p-8 text-center sm:p-12 lg:p-16"
+        >
+          <span className="font-mono text-xs font-medium text-[#5E6AD2]">Get started</span>
+          <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl lg:text-5xl">
+            See how search &amp; AI engines read your site
+          </h2>
+          <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-muted-foreground">
+            Run a full technical SEO and 12-signal AI visibility audit in seconds — free and private.
+          </p>
 
-        <div className="mx-auto mt-8 flex max-w-xl flex-col gap-2 sm:flex-row">
-          <div className="skeu flex flex-1 items-center gap-3 rounded-2xl px-4">
-            <Search className="h-5 w-5 shrink-0 text-muted-foreground" />
-            <input
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && analyze()}
-              placeholder="Paste a website URL"
-              className="w-full bg-transparent py-4 text-base outline-none placeholder:text-muted-foreground/60"
-              aria-label="URL to analyze"
-            />
+          <div className="mx-auto mt-8 flex max-w-lg flex-col gap-3 sm:flex-row">
+            <div className="flex flex-1 items-center gap-3 rounded-xl border border-border bg-background px-4 focus-within:border-[#5E6AD2]">
+              <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <input
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && analyze()}
+                placeholder="https://yourwebsite.com"
+                className="w-full bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground/60"
+                aria-label="URL to analyze"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => analyze()}
+              disabled={isPending}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-foreground px-6 py-3 text-sm font-semibold text-background transition-opacity hover:opacity-90 disabled:opacity-60"
+            >
+              {isPending ? (
+                "Starting…"
+              ) : (
+                <>
+                  Analyze site <ArrowRight className="h-4 w-4" />
+                </>
+              )}
+            </button>
           </div>
-          <Button
-            onClick={() => analyze()}
-            disabled={isPending}
-            size="lg"
-            className="h-auto shrink-0 gap-2 px-8 py-4 text-base font-bold"
-          >
-            {isPending ? "Starting…" : <>Analyze <Zap className="h-4 w-4" /></>}
-          </Button>
-        </div>
-      </motion.div>
+
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-6 text-xs text-muted-foreground">
+            {TRUST_INDICATORS.map((item) => (
+              <span key={item} className="inline-flex items-center gap-2">
+                <CheckCircle2 className="h-3.5 w-3.5 text-[#10B981]" />
+                {item}
+              </span>
+            ))}
+          </div>
+        </motion.div>
+      </div>
     </section>
   );
 }

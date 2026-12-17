@@ -12,7 +12,9 @@ import { pinoHttp } from "pino-http";
 import router from "./routes/index.js";
 import { logger } from "./lib/logger.js";
 import { env } from "./lib/env.js";
-import { generalRateLimiter } from "./lib/concurrency.js";
+import { generalRateLimiter, analysisQueue } from "./lib/concurrency.js";
+import { analysisCache } from "./lib/analysis-cache.js";
+import { chromePool } from "./lib/browser-pool.js";
 
 const app: Express = express();
 
@@ -29,10 +31,17 @@ const allowedOrigins = [
   ...new Set([
     ...clientUrls,
     "https://rank-lens-delta.vercel.app",
+    "https://rank-lens-two.vercel.app",
     "http://localhost:5173",
     "http://localhost:8081",
   ]),
 ];
+
+function isAllowedOrigin(origin: string): boolean {
+  const normalizedOrigin = origin.replace(/\/$/, "");
+  if (allowedOrigins.includes(normalizedOrigin)) return true;
+  return /^https:\/\/rank-lens(?:-[a-z0-9-]+)?\.vercel\.app$/i.test(normalizedOrigin);
+}
 
 const corsOptions: cors.CorsOptions = {
   origin: (origin, callback) => {
@@ -42,9 +51,7 @@ const corsOptions: cors.CorsOptions = {
       return callback(null, true);
     }
 
-    const normalizedOrigin = origin.replace(/\/$/, "");
-
-    if (allowedOrigins.includes(normalizedOrigin)) {
+    if (isAllowedOrigin(origin)) {
       return callback(null, true);
     }
 
@@ -66,6 +73,8 @@ const corsOptions: cors.CorsOptions = {
     "Authorization",
     "Accept",
     "X-Requested-With",
+    "X-Client-Device",
+    "X-Client-Signals",
   ],
 
   credentials: true,
@@ -100,11 +109,12 @@ app.set("trust proxy", 1);
 // BODY PARSERS
 // ======================================================
 
-app.use(express.json());
+app.use(express.json({ limit: "2mb" }));
 
 app.use(
   express.urlencoded({
     extended: true,
+    limit: "2mb",
   })
 );
 
@@ -137,6 +147,9 @@ app.get("/api/health", (req, res) => {
     env: env.NODE_ENV,
     origin: req.headers.origin,
     timestamp: new Date().toISOString(),
+    queue: analysisQueue.getStats(),
+    cache: analysisCache.getStats(),
+    chromePool: chromePool.getStats(),
   });
 });
 
@@ -209,12 +222,8 @@ app.use(
 
     const origin = req.headers.origin;
 
-    if (origin) {
-      const normalizedOrigin = origin.replace(/\/$/, "");
-
-      if (allowedOrigins.includes(normalizedOrigin)) {
-        res.setHeader("Access-Control-Allow-Origin", origin);
-      }
+    if (origin && isAllowedOrigin(origin)) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
     }
 
     res.setHeader("Access-Control-Allow-Credentials", "true");

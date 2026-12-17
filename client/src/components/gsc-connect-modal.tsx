@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Globe, CheckCircle, XCircle, ExternalLink, Eye, EyeOff } from "lucide-react";
+import { Globe, CheckCircle, XCircle, ExternalLink, Eye, EyeOff, Copy } from "lucide-react";
 import { toast } from "sonner";
 
 const GSC_STORAGE_KEY = "ranklens_gsc_credentials";
@@ -125,6 +125,19 @@ export function GscConnectModal({
                 <p className="text-sm font-medium text-foreground">Connected</p>
                 <p className="text-xs text-muted-foreground truncate">{saEmail}</p>
               </div>
+              {saEmail && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    navigator.clipboard.writeText(saEmail);
+                    toast.success("Service account email copied");
+                  }}
+                  className="text-xs shrink-0 gap-1"
+                >
+                  <Copy className="h-3 w-3" /> Copy
+                </Button>
+              )}
               <Button size="sm" variant="outline" onClick={handleDisconnect} className="text-red-400 text-xs shrink-0">
                 <XCircle className="h-3 w-3 mr-1" /> Disconnect
               </Button>
@@ -136,10 +149,9 @@ export function GscConnectModal({
                 <ol className="list-decimal list-inside space-y-1">
                   <li>Go to <a href="https://console.cloud.google.com" target="_blank" rel="noopener noreferrer" className="text-cyan-400 underline inline-flex items-center gap-1">Google Cloud Console <ExternalLink className="h-3 w-3 inline" /></a></li>
                   <li>Create a project or select an existing one</li>
-                  <li>Enable the <strong>Google Indexing API</strong></li>
-                  <li>Go to <strong>APIs &amp; Services → Credentials</strong></li>
-                  <li>Create a <strong>Service Account</strong></li>
-                  <li>Download the <strong>JSON key</strong> for the service account</li>
+                  <li>Enable the <strong>Web Search Indexing API</strong></li>
+                  <li>Go to <strong>APIs &amp; Services → Credentials</strong>, create a <strong>Service Account</strong>, and download the JSON key</li>
+                  <li>In <strong>Google Search Console → Settings → Users and permissions</strong>, add that service account email as an <strong>Owner</strong> of your verified property</li>
                   <li>Paste the full JSON below</li>
                 </ol>
               </div>

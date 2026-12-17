@@ -1,7 +1,11 @@
 import { logger } from "./logger.js";
+import {
+  checkAndIncrementPersistentRateLimit,
+  cleanupExpiredStorage,
+} from "../db/index.js";
 
 // ======================================================
-// RATE LIMITER
+// RATE LIMITER (Shared Persistent Store + In-Memory Fallback)
 // ======================================================
 
 class LocalRateLimiter {
@@ -14,34 +18,29 @@ class LocalRateLimiter {
   >();
 
   constructor(
+    private namespace = "rl",
     private maxRequests = 100,
     private windowMs = 15 * 60 * 1000,
   ) {}
 
   isRateLimited(key: string): boolean {
-    const now = Date.now();
-
-    const existing = this.requests.get(key);
-
-    // RESET WINDOW
-    if (!existing || existing.expiresAt < now) {
-      this.requests.set(key, {
-        count: 1,
-        expiresAt: now + this.windowMs,
-      });
-
+    try {
+      return checkAndIncrementPersistentRateLimit(
+        `${this.namespace}:${key}`,
+        this.maxRequests,
+        this.windowMs,
+      );
+    } catch {
+      const now = Date.now();
+      const existing = this.requests.get(key);
+      if (!existing || existing.expiresAt < now) {
+        this.requests.set(key, { count: 1, expiresAt: now + this.windowMs });
+        return false;
+      }
+      if (existing.count >= this.maxRequests) return true;
+      existing.count++;
       return false;
     }
-
-    // RATE LIMITED
-    if (existing.count >= this.maxRequests) {
-      return true;
-    }
-
-    // INCREMENT
-    existing.count++;
-
-    return false;
   }
 
   getRemaining(key: string): number {
@@ -85,8 +84,10 @@ class TaskQueue {
 
   /**
    * Add a task. Throws if queue is full (backpressure).
+   * Enterprise / high-priority jobs jump ahead of standard queued jobs while
+   * staying within bounded concurrency limits.
    */
-  async add<T>(task: () => Promise<T>): Promise<T> {
+  async add<T>(task: () => Promise<T>, options?: { priority?: boolean }): Promise<T> {
     // Backpressure: reject if queue is too deep
     if (this.queue.length >= this.maxQueueDepth) {
       throw new QueueFullError(
@@ -111,7 +112,11 @@ class TaskQueue {
         }
       };
 
-      this.queue.push(wrappedTask);
+      if (options?.priority) {
+        this.queue.unshift(wrappedTask);
+      } else {
+        this.queue.push(wrappedTask);
+      }
 
       this.next();
     });
@@ -163,8 +168,9 @@ export class QueueFullError extends Error {
 const cleanupInterval = setInterval(() => {
   generalRateLimiter.cleanup();
   analysisRateLimiter.cleanup();
+  cleanupExpiredStorage();
 
-  logger.info("Rate limiter cleanup completed");
+  logger.info("Rate limiter & cache cleanup completed");
 }, 10 * 60 * 1000);
 
 cleanupInterval.unref();
@@ -181,8 +187,8 @@ const poolSize = Number(process.env.CHROME_POOL_SIZE) || 2;
 export const analysisQueue = new TaskQueue(poolSize, 10);
 
 export const generalRateLimiter =
-  new LocalRateLimiter(100, 15 * 60 * 1000);
+  new LocalRateLimiter("general", 100, 15 * 60 * 1000);
 
 // Product rule: 1 analysis per user per minute (the client shows a 60s countdown).
 export const analysisRateLimiter =
-  new LocalRateLimiter(1, 60 * 1000);
+  new LocalRateLimiter("analysis", 1, 60 * 1000);

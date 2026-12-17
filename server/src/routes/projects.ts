@@ -7,8 +7,9 @@ const router: IRouter = Router();
 
 const createProjectSchema = z.object({
   name: z.string().min(1).max(255),
-  domain: z.string().optional(),
-  description: z.string().optional(),
+  domain: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
+  clientRef: z.string().max(128).optional(),
 });
 
 router.get("/projects", requireAuth, (req, res) => {
@@ -23,7 +24,13 @@ router.post("/projects", requireAuth, (req, res) => {
     return;
   }
   try {
-    const project = createProject(req.user!.sub, parsed.data.name, parsed.data.domain, parsed.data.description);
+    const project = createProject(
+      req.user!.sub,
+      parsed.data.name,
+      parsed.data.domain ?? undefined,
+      parsed.data.description ?? undefined,
+      parsed.data.clientRef,
+    );
     res.status(201).json(project);
   } catch {
     res.status(500).json({ error: "Failed to create project" });
